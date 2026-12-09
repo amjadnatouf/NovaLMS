@@ -1,0 +1,24 @@
+@using BlazorBlueprint.Primitives.Services
+@using LMS.Blazor.Client.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@inherits LayoutComponentBase
+
+<div class="lms-shell">
+    <header class="lms-topbar-shell sticky-top">
+        <NavMenu />
+    </header>
+
+    <main class="lms-workspace">
+        <div class="lms-workspace-container">
+            @Body
+        </div>
+    </main>
+</div>
+
+<BbPortalHost />
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>

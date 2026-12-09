@@ -1,0 +1,161 @@
+@using System.Text.RegularExpressions
+
+@* Renders a module's study material. Supports a tiny, safe subset of Markdown:
+   "## " / "# " headings, "- " or "* " bullets, "1. " numbered items, blank line = paragraph, URLs become links.
+   Text is never injected as raw HTML. *@
+
+@if (!string.IsNullOrWhiteSpace(Content))
+{
+    <section class="lms-material @Class">
+        @if (ShowTitle)
+        {
+            <div class="lms-material-title"><i class="bi bi-book-half me-2"></i>Study material</div>
+        }
+        @foreach (var block in Parse(Content))
+        {
+            switch (block.Kind)
+            {
+                case BlockKind.Heading:
+                    <h6 class="lms-material-heading">@block.Lines[0]</h6>
+                    break;
+                case BlockKind.Bullets:
+                    <ul class="lms-material-list">
+                        @foreach (var line in block.Lines)
+                        {
+                            <li>@RenderInline(line)</li>
+                        }
+                    </ul>
+                    break;
+                case BlockKind.Numbered:
+                    <ol class="lms-material-list">
+                        @foreach (var line in block.Lines)
+                        {
+                            <li>@RenderInline(line)</li>
+                        }
+                    </ol>
+                    break;
+                default:
+                    <p class="lms-material-paragraph">@RenderInline(string.Join(" ", block.Lines))</p>
+                    break;
+            }
+        }
+    </section>
+}
+
+<style>
+    .lms-material {
+        background: var(--lms-main-surface, #fff);
+        border: 1px solid var(--lms-main-border, #e5e7eb);
+        border-left: 4px solid var(--lms-secondary, #0f4c5c);
+        border-radius: 0.75rem;
+        padding: 1rem 1.25rem;
+        font-size: 0.92rem;
+        line-height: 1.6;
+    }
+
+    .lms-material-title {
+        font-weight: 700;
+        color: var(--lms-secondary, #0f4c5c);
+        margin-bottom: 0.5rem;
+    }
+
+    .lms-material-heading {
+        font-weight: 700;
+        color: var(--lms-secondary, #0f4c5c);
+        margin: 0.9rem 0 0.35rem;
+    }
+
+    .lms-material-heading:first-of-type {
+        margin-top: 0.25rem;
+    }
+
+    .lms-material-list {
+        margin-bottom: 0.5rem;
+        padding-left: 1.25rem;
+    }
+
+    .lms-material-paragraph {
+        margin-bottom: 0.6rem;
+        color: #334155;
+    }
+
+    .lms-material a {
+        word-break: break-word;
+    }
+</style>
+
+@code {
+    [Parameter] public string? Content { get; set; }
+    [Parameter] public bool ShowTitle { get; set; } = true;
+    [Parameter] public string? Class { get; set; }
+
+    private enum BlockKind { Paragraph, Heading, Bullets, Numbered }
+    private sealed record Block(BlockKind Kind, List<string> Lines);
+
+    private static readonly Regex NumberedItem = new(@"^\d+[.)]\s+", RegexOptions.Compiled);
+    private static readonly Regex Url = new(@"https?://[^\s)]+", RegexOptions.Compiled);
+
+    private static List<Block> Parse(string text)
+    {
+        var blocks = new List<Block>();
+        Block? current = null;
+
+        foreach (var raw in text.Replace("\r\n", "\n").Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0)
+            {
+                current = null;
+                continue;
+            }
+
+            if (line.StartsWith('#'))
+            {
+                blocks.Add(new Block(BlockKind.Heading, [line.TrimStart('#').Trim()]));
+                current = null;
+                continue;
+            }
+
+            var (kind, value) = line switch
+            {
+                _ when line.StartsWith("- ") || line.StartsWith("* ") || line.StartsWith("• ") => (BlockKind.Bullets, line[2..].Trim()),
+                _ when NumberedItem.IsMatch(line) => (BlockKind.Numbered, NumberedItem.Replace(line, "", 1)),
+                _ => (BlockKind.Paragraph, line)
+            };
+
+            if (current is null || current.Kind != kind)
+            {
+                current = new Block(kind, []);
+                blocks.Add(current);
+            }
+            current.Lines.Add(value);
+        }
+
+        return blocks;
+    }
+
+    /// <summary>Text with bare URLs turned into links. Rendered through the render tree, so it is HTML-encoded.</summary>
+    private static RenderFragment RenderInline(string text) => builder =>
+    {
+        var seq = 0;
+        var last = 0;
+        foreach (Match match in Url.Matches(text))
+        {
+            if (match.Index > last)
+                builder.AddContent(seq++, text[last..match.Index]);
+
+            var url = match.Value.TrimEnd('.', ',', ';');
+            builder.OpenElement(seq++, "a");
+            builder.AddAttribute(seq++, "href", url);
+            builder.AddAttribute(seq++, "target", "_blank");
+            builder.AddAttribute(seq++, "rel", "noopener noreferrer");
+            builder.AddContent(seq++, url);
+            builder.CloseElement();
+
+            last = match.Index + url.Length;
+        }
+
+        if (last < text.Length)
+            builder.AddContent(seq++, text[last..]);
+    };
+}

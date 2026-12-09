@@ -1,0 +1,645 @@
+@page "/courses/{CourseId:int}"
+@page "/admin/courses/{CourseId:int}"
+@using LMS.Blazor.Client.Components
+@using LMS.Blazor.Client.Components.Module
+@using LMS.Blazor.Client.Components.Course
+@using LMS.Blazor.Client.Components.User
+@using LMS.Shared.DTOs.Activity
+@using LMS.Shared.DTOs.Document
+@using LMS.Shared.DTOs.Module
+@using LMS.Shared.DTOs.Course
+@using LMS.Blazor.Client.Helpers
+@inject LMS.Blazor.Client.Services.ICourseService CourseService
+@inject LMS.Blazor.Client.Services.IModuleService ModuleService
+@inject LMS.Blazor.Client.Services.ISubmissionService SubmissionService
+@inject NavigationManager Nav
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>@(course?.Name ?? "Course Workspace")</PageTitle>
+
+<div class="container-fluid px-0">
+    <BbBreadcrumb Class="mb-3">
+        <BbBreadcrumbItem><BbBreadcrumbLink Href="@(canSwitchRoles ? "/admin/courses" : "/student/courses")">@(canSwitchRoles ? "Courses" : "My Courses")</BbBreadcrumbLink></BbBreadcrumbItem>
+        <BbBreadcrumbSeparator />
+        <BbBreadcrumbItem><BbBreadcrumbPage>@(course?.Name ?? "Course")</BbBreadcrumbPage></BbBreadcrumbItem>
+    </BbBreadcrumb>
+
+    @if (isLoading)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border" style="color: var(--lms-tertiary);" role="status"></div>
+            <p class="mt-2 text-muted">Loading course workspace...</p>
+        </div>
+    }
+    else if (noAccess)
+    {
+        <div class="card border-0 shadow-sm p-4 p-md-5 text-center" style="border-radius: 1rem;">
+            <i class="bi bi-lock-fill d-block mb-2" style="font-size: 2rem; color: var(--lms-tertiary);"></i>
+            <h4 class="fw-bold mb-2" style="color: var(--lms-secondary);">You don't have access to this course</h4>
+            <p class="text-muted mb-4">
+                You are not enrolled in this course. If you think this is a mistake, contact your teacher or an administrator.
+            </p>
+            <a href="/student/courses" class="btn btn-primary">Back to My Courses</a>
+        </div>
+    }
+    else if (courseGone)
+    {
+        <ItemUnavailable What="course" BackUrl="@(canSwitchRoles ? "/" : "/student/courses")" BackLabel="@(canSwitchRoles ? "Go to dashboard" : "Back to My Courses")" />
+    }
+    else if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger">
+            <p class="mb-0">@errorMessage</p>
+        </div>
+    }
+    else
+    {
+        @if (!string.IsNullOrEmpty(actionError))
+        {
+            <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                @actionError
+                <button type="button" class="btn-close" @onclick="() => actionError = null"></button>
+            </div>
+        }
+
+        <div class="lms-hero d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <div class="lms-hero-accent-bar"></div>
+                <span class="lms-role-badge mb-2">
+                    <i class="bi bi-journal-bookmark-fill"></i>
+                    @modules.Count Modules · @AllActivities.Count() Activities · @(course?.StudentCount ?? 0) Students
+                </span>
+                <h2 class="fw-bold mb-1">@(course?.Name ?? "Course Modules")</h2>
+                <p class="lms-hero-subtitle small mb-0">
+                    @(string.IsNullOrWhiteSpace(course?.Description) ? "Browse modules, open activities, and connect with your course." : course.Description)
+                </p>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                @if (canSwitchRoles)
+                {
+                    <button class="btn btn-outline-light btn-sm" @onclick="ToggleRole">
+                        @(isTeacher ? "Preview Student View" : "Back to Teacher View")
+                    </button>
+                }
+                @if (isTeacher)
+                {
+                    <button class="btn btn-lms-tertiary btn-sm" @onclick="OpenCreateDialog">
+                        <i class="bi bi-plus-lg me-1"></i> Add Module
+                    </button>
+                }
+            </div>
+        </div>
+
+        @if (nextDue is not null && !isTeacher)
+        {
+            <a href="@ActivityUrl(nextDue.Id)" class="lms-next-due d-flex align-items-center gap-3 mb-4 text-decoration-none">
+                <i class="bi bi-alarm-fill fs-4" style="color: var(--lms-tertiary);"></i>
+                <div class="flex-grow-1">
+                    <div class="small text-muted">Next up</div>
+                    <div class="fw-semibold" style="color: var(--lms-secondary);">@nextDue.Name</div>
+                </div>
+                <span class="badge rounded-pill px-3 py-2" style="background: var(--lms-tertiary-soft); color: var(--lms-tertiary-hover);">
+                    Due @nextDue.EndTime.ToString("ddd MMM dd, HH:mm")
+                </span>
+            </a>
+        }
+
+        <ul class="nav nav-tabs mb-4">
+            @foreach (var tab in Enum.GetValues<CourseTab>())
+            {
+                <li class="nav-item">
+                    <button class="nav-link @(activeTab == tab ? "active" : "")" @onclick="() => activeTab = tab">
+                        <i class="bi @TabIcon(tab) me-1"></i> @TabLabel(tab)
+                    </button>
+                </li>
+            }
+        </ul>
+
+        @switch (activeTab)
+        {
+            case CourseTab.Modules:
+                @if (isTeacher)
+                {
+                    <ModuleGrid Modules="modules"
+                                IsTeacher="isTeacher"
+                                GradientIndex="gradientIndex"
+                                OnCycleGradient="CycleGradient"
+                                OnEdit="OpenEditDialog"
+                                OnDelete="DeleteModule"
+                                OnGoToModule="GoToModule" />
+                }
+                else if (!modules.Any())
+                {
+                    <div class="card text-center py-5 text-muted">No modules have been published for this course yet.</div>
+                }
+                else
+                {
+                    <div class="d-flex justify-content-end gap-2 mb-2">
+                        <button class="btn btn-sm btn-link text-decoration-none" @onclick="() => expanded = modules.Select(m => m.Id).ToHashSet()">Expand all</button>
+                        <button class="btn btn-sm btn-link text-decoration-none" @onclick="() => expanded.Clear()">Collapse all</button>
+                    </div>
+                    @foreach (var m in modules.OrderBy(m => m.StartDate))
+                    {
+                        var detail = moduleDetails.GetValueOrDefault(m.Id);
+                        var isOpen = expanded.Contains(m.Id);
+                        var status = ModuleStatus(m);
+                        <div class="lms-module mb-3">
+                            <button type="button" class="lms-module-header" @onclick="() => ToggleModule(m.Id)">
+                                <i class="bi @(isOpen ? "bi-chevron-down" : "bi-chevron-right") text-muted"></i>
+                                <div class="flex-grow-1 text-start">
+                                    <div class="fw-bold" style="color: var(--lms-secondary);">@m.Name</div>
+                                    <div class="small text-muted">
+                                        @m.StartDate.ToString("MMM dd") – @m.EndDate.ToString("MMM dd, yyyy")
+                                        · @(detail?.Activities.Count ?? m.ActivityCount) activities
+                                    </div>
+                                </div>
+                                <span class="badge rounded-pill px-3 py-2 @status.Css">@status.Label</span>
+                            </button>
+
+                            @if (isOpen)
+                            {
+                                <div class="lms-module-body">
+                                    @if (!string.IsNullOrWhiteSpace(m.Description))
+                                    {
+                                        <p class="small text-muted px-3 pt-3 mb-2">@m.Description</p>
+                                    }
+
+                                    @* Study material sits between the description and the activities/files. *@
+                                    <StudyMaterial Content="@m.Content" Class="mx-3 mb-3 mt-2" />
+
+                                    @if (detail is null || !detail.Activities.Any())
+                                    {
+                                        <p class="small text-muted px-3 py-3 mb-0">No activities in this module yet.</p>
+                                    }
+                                    else
+                                    {
+                                        <div class="list-group list-group-flush">
+                                            @foreach (var a in detail.Activities.OrderBy(a => a.StartTime ?? a.EndTime))
+                                            {
+                                                <a href="@ActivityUrl(a.Id)" class="list-group-item list-group-item-action lms-module-item">
+                                                    <span class="lms-type-icon @TypeCss(a.ActivityTypeName)"><i class="bi @TypeIcon(a.ActivityTypeName)"></i></span>
+                                                    <div class="flex-grow-1 overflow-hidden">
+                                                        <div class="fw-semibold text-truncate">@a.Name</div>
+                                                        <div class="small text-muted">
+                                                            @a.ActivityTypeName ·
+                                                            @if (a.StartTime is DateTime start)
+                                                            {
+                                                                <span>@start.ToString("MMM dd HH:mm") – @a.EndTime.ToString("HH:mm")</span>
+                                                            }
+                                                            else
+                                                            {
+                                                                <span>Due @a.EndTime.ToString("MMM dd HH:mm")</span>
+                                                            }
+                                                            @if (a.DocumentCount > 0)
+                                                            {
+                                                                <span class="ms-2"><i class="bi bi-paperclip"></i>@a.DocumentCount</span>
+                                                            }
+                                                        </div>
+                                                    </div>
+                                                    @if (IsSubmittable(a))
+                                                    {
+                                                        var s = AssignmentStatus(a);
+                                                        <span class="badge rounded-pill @s.Css">@s.Label</span>
+                                                    }
+                                                </a>
+                                            }
+                                        </div>
+                                    }
+
+                                    @if (detail is not null && detail.Documents.Any())
+                                    {
+                                        <div class="px-3 pb-3 pt-2 border-top">
+                                            <div class="small fw-semibold text-muted mb-2"><i class="bi bi-folder2-open me-1"></i>Module files</div>
+                                            <div class="d-grid gap-2">
+                                                @foreach (var d in detail.Documents)
+                                                {
+                                                    <DocumentWithDownload Document="d" ShowUploadedDate="false" />
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+                break;
+
+            case CourseTab.Assignments:
+                var assignments = AllActivities.Where(IsSubmittable).OrderBy(a => a.EndTime).ToList();
+                @if (!assignments.Any())
+                {
+                    <div class="card text-center py-5 text-muted">No assignments in this course yet.</div>
+                }
+                else
+                {
+                    <div class="card" style="border-radius: 1rem; overflow: hidden;">
+                        <div class="list-group list-group-flush">
+                            @foreach (var a in assignments)
+                            {
+                                var s = AssignmentStatus(a);
+                                <a href="@ActivityUrl(a.Id)" class="list-group-item list-group-item-action lms-module-item">
+                                    <span class="lms-type-icon @TypeCss(a.ActivityTypeName)"><i class="bi @TypeIcon(a.ActivityTypeName)"></i></span>
+                                    <div class="flex-grow-1 overflow-hidden">
+                                        <div class="fw-semibold text-truncate">@a.Name</div>
+                                        <div class="small text-muted">@a.ModuleName · Due @a.EndTime.ToString("ddd MMM dd, HH:mm")</div>
+                                    </div>
+                                    @if (isTeacher)
+                                    {
+                                        <span class="badge rounded-pill bg-light text-dark">@a.SubmissionCount submissions</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge rounded-pill @s.Css">@s.Label</span>
+                                    }
+                                </a>
+                            }
+                        </div>
+                    </div>
+                }
+                break;
+
+            case CourseTab.Files:
+                var files = CourseFiles.ToList();
+                @if (!files.Any())
+                {
+                    <div class="card text-center py-5 text-muted">No files have been shared in this course yet.</div>
+                }
+                else
+                {
+                    <div class="row g-3">
+                        @foreach (var group in files.GroupBy(f => f.Group))
+                        {
+                            <div class="col-12">
+                                <h6 class="fw-bold mb-2" style="color: var(--lms-secondary);">@group.Key</h6>
+                                <div class="row g-2">
+                                    @foreach (var f in group)
+                                    {
+                                        <div class="col-md-6">
+                                            <DocumentWithDownload Document="f.Document" ShowUploadedDate="false" />
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                break;
+
+            default:
+                @if (course is not null)
+                {
+                    <div class="row g-4">
+                        <div class="col-md-6">
+                            <ClassmateList CourseId="course.Id" Role="Teacher" Title="Course Teachers" />
+                        </div>
+                        <div class="col-md-6">
+                            <ClassmateList CourseId="course.Id" Role="Student" Title="Classmates" />
+                        </div>
+                    </div>
+                }
+                break;
+        }
+
+        <ModuleDialog @bind-Open="isDialogOpen"
+                      IsEditing="isEditing"
+                      CourseStartDate="course?.StartDate"
+                      ExistingModules="modules"
+                      Module="editingModule"
+                      ServerError="@moduleSaveError"
+                      OnSave="SaveModule" />
+    }
+</div>
+
+<style>
+    .lms-next-due {
+        background: var(--lms-main-surface, #fff);
+        border: 1px solid var(--lms-main-border, #e5e7eb);
+        border-left: 4px solid var(--lms-tertiary);
+        border-radius: 0.9rem;
+        padding: 0.85rem 1.1rem;
+    }
+
+    .lms-module {
+        background: var(--lms-main-surface, #fff);
+        border: 1px solid var(--lms-main-border, #e5e7eb);
+        border-radius: 0.9rem;
+        overflow: hidden;
+    }
+
+    .lms-module-header {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 0.85rem;
+        padding: 0.9rem 1.1rem;
+        border: none;
+        background: var(--lms-secondary-soft, #eef5f5);
+    }
+
+    .lms-module-header:hover {
+        filter: brightness(0.98);
+    }
+
+    .lms-module-item {
+        display: flex;
+        align-items: center;
+        gap: 0.85rem;
+        padding: 0.75rem 1.1rem;
+    }
+
+    .lms-type-icon {
+        width: 2.1rem;
+        height: 2.1rem;
+        border-radius: 0.6rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .lms-type-lecture { background: #E0F2FE; color: #0369A1; }
+    .lms-type-exercise { background: #DCFCE7; color: #15803D; }
+    .lms-type-assignment { background: #FEF3C7; color: #B45309; }
+    .lms-type-elearning { background: #EDE9FE; color: #6D28D9; }
+    .lms-type-other { background: #F1F5F9; color: #475569; }
+
+    .lms-status-current { background: var(--lms-tertiary-soft); color: var(--lms-tertiary-hover); }
+    .lms-status-upcoming { background: #E0F2FE; color: #0369A1; }
+    .lms-status-done { background: #F1F5F9; color: #475569; }
+    .lms-status-submitted { background: #DCFCE7; color: #15803D; }
+    .lms-status-missing { background: #FEE2E2; color: #B91C1C; }
+</style>
+
+@code {
+    [Parameter] public int? CourseId { get; set; }
+
+    private enum CourseTab { Modules, Assignments, Files, People }
+    private CourseTab activeTab = CourseTab.Modules;
+
+    private bool isTeacher, isDialogOpen, isEditing, canSwitchRoles;
+    private Dictionary<int, int> gradientIndex = new();
+
+    private CourseDto? course;
+    private bool isLoading = true;
+    private string? errorMessage;
+    private bool noAccess;
+    private bool courseGone;
+    private string? actionError;
+    private string? moduleSaveError;
+
+    private ModuleDto editingModule = new() { Id = 0, Name = "", Description = "", CourseId = 0, CourseName = "", StartDate = DateTime.Now, EndDate = DateTime.Now.AddDays(14) };
+
+    private List<ModuleDto> modules = [];
+    private List<DocumentDto> courseDocuments = [];
+    private Dictionary<int, ModuleDetailDto> moduleDetails = new();
+    private HashSet<int> submittedActivityIds = [];
+    private HashSet<int> expanded = [];
+    private ActivityDto? nextDue;
+
+    private sealed record Badge(string Label, string Css);
+    private sealed record CourseFile(string Group, DocumentDto Document);
+
+    private IEnumerable<ActivityDto> AllActivities => moduleDetails.Values.SelectMany(m => m.Activities);
+
+    private IEnumerable<CourseFile> CourseFiles =>
+        courseDocuments.Select(d => new CourseFile("Course files", d))
+            .Concat(modules.OrderBy(m => m.StartDate)
+                .SelectMany(m => (moduleDetails.GetValueOrDefault(m.Id)?.Documents ?? [])
+                    .Select(d => new CourseFile(m.Name, d))))
+            .Where(f => f.Document.SubmissionId is null)
+            .DistinctBy(f => f.Document.Id);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthStateProvider.GetAuthenticationStateAsync()).User;
+        isTeacher = canSwitchRoles = user.IsInRole("Teacher") || user.IsInRole("Admin");
+    }
+
+    protected override async Task OnParametersSetAsync() => await LoadModulesAsync();
+
+    private async Task LoadModulesAsync()
+    {
+        isLoading = true;
+        errorMessage = null;
+        noAccess = false;
+        courseGone = false;
+        StateHasChanged();
+        try
+        {
+            if (CourseId is not int targetCourseId)
+            {
+                errorMessage = "No course specified.";
+                return;
+            }
+
+            var detail = await CourseService.GetCourseDetailByIdAsync(targetCourseId);
+            course = detail;
+            modules = detail?.Modules ?? [];
+            courseDocuments = detail?.Documents ?? [];
+
+            // Module contents (activities + files) for the Canvas-style module list.
+            var details = await Task.WhenAll(modules.Select(m => ModuleService.GetModuleDetailByIdAsync(m.Id)));
+            moduleDetails = details.Where(d => d is not null).ToDictionary(d => d!.Id, d => d!);
+
+            if (!canSwitchRoles)
+            {
+                // Students only receive their own submissions from the API.
+                var submissions = await SubmissionService.GetAllSubmissionsAsync(1, 500);
+                submittedActivityIds = submissions?.Items.Select(s => s.ActivityId).ToHashSet() ?? [];
+            }
+
+            nextDue = AllActivities
+                .Where(a => a.EndTime >= DateTime.Now && !submittedActivityIds.Contains(a.Id))
+                .OrderBy(a => a.EndTime)
+                .FirstOrDefault();
+
+            // Open the module(s) running right now, like Canvas does.
+            expanded = modules.Where(m => ModuleStatus(m).Label == "Current").Select(m => m.Id).ToHashSet();
+            if (expanded.Count == 0 && modules.Count > 0)
+                expanded.Add(modules.OrderBy(m => m.StartDate).First().Id);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
+        {
+            // Student opened a course they're not enrolled in (direct URL, bookmark, old notification link).
+            noAccess = true;
+            course = null;
+            modules = [];
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            // Course was deleted (e.g. link from an older notification).
+            courseGone = true;
+            course = null;
+            modules = [];
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to load the course: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    // ---------------------------------------------------------------- presentation helpers
+
+    private static string TabLabel(CourseTab tab) => tab switch
+    {
+        CourseTab.Modules => "Modules",
+        CourseTab.Assignments => "Assignments",
+        CourseTab.Files => "Files",
+        _ => "People"
+    };
+
+    private static string TabIcon(CourseTab tab) => tab switch
+    {
+        CourseTab.Modules => "bi-layers-fill",
+        CourseTab.Assignments => "bi-pencil-square",
+        CourseTab.Files => "bi-folder2-open",
+        _ => "bi-people-fill"
+    };
+
+    private static string TypeKey(string? type) => (type ?? "").ToLowerInvariant().Replace("-", "").Replace(" ", "");
+
+    private static string TypeIcon(string? type) => TypeKey(type) switch
+    {
+        "lecture" => "bi-easel2-fill",
+        "exercise" => "bi-code-slash",
+        "assignment" => "bi-pencil-square",
+        "elearning" => "bi-play-btn-fill",
+        _ => "bi-chat-square-dots-fill"
+    };
+
+    private static string TypeCss(string? type) => TypeKey(type) switch
+    {
+        "lecture" => "lms-type-lecture",
+        "exercise" => "lms-type-exercise",
+        "assignment" => "lms-type-assignment",
+        "elearning" => "lms-type-elearning",
+        _ => "lms-type-other"
+    };
+
+    private static bool IsSubmittable(ActivityDto a) => TypeKey(a.ActivityTypeName) == "assignment";
+
+    private static Badge ModuleStatus(ModuleDto m)
+    {
+        var now = DateTime.Now;
+        if (m.StartDate <= now && m.EndDate >= now) return new("Current", "lms-status-current");
+        if (m.StartDate > now) return new("Upcoming", "lms-status-upcoming");
+        return new("Completed", "lms-status-done");
+    }
+
+    private Badge AssignmentStatus(ActivityDto a)
+    {
+        if (submittedActivityIds.Contains(a.Id)) return new("Submitted", "lms-status-submitted");
+        if (a.EndTime < DateTime.Now) return new("Missing", "lms-status-missing");
+        if ((a.EndTime - DateTime.Now).TotalHours <= 48) return new("Due soon", "lms-status-current");
+        return new("Upcoming", "lms-status-upcoming");
+    }
+
+    private string ActivityUrl(int id) => canSwitchRoles ? $"/admin/activities/{id}/details" : $"/activities/{id}/details";
+
+    private void ToggleModule(int id)
+    {
+        if (!expanded.Remove(id))
+            expanded.Add(id);
+    }
+
+    // ---------------------------------------------------------------- teacher module management
+
+    private void ToggleRole()
+    {
+        isTeacher = !isTeacher;
+        isDialogOpen = false;
+    }
+
+    private void CycleGradient(int id) => gradientIndex[id] = (gradientIndex.GetValueOrDefault(id, id % ModuleStyles.Gradients.Length) + 1) % ModuleStyles.Gradients.Length;
+
+    private void GoToModule(int id) =>
+        Nav.NavigateTo(canSwitchRoles ? $"/admin/modules/{id}/details" : $"/modules/{id}/details");
+
+    private async Task DeleteModule(int id)
+    {
+        try
+        {
+            await ModuleService.DeleteModuleAsync(id);
+            await LoadModulesAsync();
+        }
+        catch (Exception ex)
+        {
+            actionError = $"Failed to delete module: {ex.Message}";
+        }
+    }
+
+    private void OpenCreateDialog()
+    {
+        moduleSaveError = null;
+        isEditing = false;
+
+        // Smart default: if course starts in future, default to course start. Otherwise use today.
+        var today = DateTime.Today;
+        var defaultStart = (course?.StartDate > today) ? course.StartDate : today;
+
+        editingModule = new()
+        {
+            Id = 0,
+            Name = "",
+            Description = "",
+            CourseId = course?.Id ?? CourseId ?? 0,
+            CourseName = course?.Name ?? "",
+            StartDate = defaultStart,
+            EndDate = defaultStart.AddDays(14)
+        };
+        isDialogOpen = true;
+    }
+
+    private void OpenEditDialog(ModuleDto m) { moduleSaveError = null; isEditing = true; editingModule = m with { }; isDialogOpen = true; }
+
+    // Persists module changes (Create or Update) to the database via API
+    private async Task SaveModule()
+    {
+        try
+        {
+            if (isEditing)
+            {
+                await ModuleService.UpdateModuleAsync(editingModule.Id, new UpdateModuleDto
+                {
+                    Name = editingModule.Name,
+                    Description = editingModule.Description,
+                    StartDate = editingModule.StartDate,
+                    EndDate = editingModule.EndDate,
+                    Icon = editingModule.Icon,
+                    Content = editingModule.Content
+                });
+            }
+            else
+            {
+                var created = await ModuleService.CreateModuleAsync(new CreateModuleDto
+                {
+                    CourseId = editingModule.CourseId,
+                    Name = editingModule.Name,
+                    Description = editingModule.Description,
+                    StartDate = editingModule.StartDate,
+                    EndDate = editingModule.EndDate,
+                    Icon = editingModule.Icon,
+                    Content = editingModule.Content
+                });
+                if (created is null)
+                {
+                    moduleSaveError = "Could not create the module. Check that you are responsible for this course and that the name is unique.";
+                    return;
+                }
+            }
+
+            moduleSaveError = null;
+            isDialogOpen = false;
+            await LoadModulesAsync(); // Refresh list to reflect changes
+        }
+        catch (Exception ex)
+        {
+            moduleSaveError = $"Failed to save module: {ex.Message}";
+        }
+    }
+}

@@ -1,0 +1,384 @@
+@page "/teacher/students"
+@attribute [Authorize(Roles = "Teacher")]
+@using LMS.Shared.DTOs.Course
+@using LMS.Shared.DTOs.User
+@inject IUserService UserService
+@inject ICourseService CourseService
+
+<PageTitle>Enroll Students to Course</PageTitle>
+
+<div class="lms-hero d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div>
+        <div class="lms-hero-accent-bar"></div>
+        <span class="lms-role-badge mb-2"><i class="bi bi-person-plus-fill"></i> Student Enrollment</span>
+        <h2 class="fw-bold mb-1">Enroll Students to Courses</h2>
+        <p class="lms-hero-subtitle small">
+            Add students to the courses you are responsible for and manage their rosters. Course assignments and account creation are handled by Admins.
+        </p>
+    </div>
+    <a class="btn btn-outline-light" href="/teacher">
+        <i class="bi bi-arrow-left me-1"></i> Back to Teaching Hub
+    </a>
+</div>
+
+@if (!string.IsNullOrEmpty(successMessage))
+{
+    <div class="alert alert-success alert-dismissible fade show">
+        @successMessage
+        <button type="button" class="btn-close" @onclick="() => successMessage = null"></button>
+    </div>
+}
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger alert-dismissible fade show">
+        @errorMessage
+        <button type="button" class="btn-close" @onclick="() => errorMessage = null"></button>
+    </div>
+}
+
+<ul class="nav nav-tabs mb-4">
+    <li class="nav-item">
+        <button class="nav-link @(activeTab == Tab.AllStudents ? "active" : "")"
+                @onclick="() => SwitchTabAsync(Tab.AllStudents)">
+            <i class="bi bi-person-plus me-1"></i> Add Student to Course (@allStudents.Count)
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link @(activeTab == Tab.ByCourse ? "active" : "")"
+                @onclick="() => SwitchTabAsync(Tab.ByCourse)">
+            <i class="bi bi-journal-check me-1"></i> Course Roster
+        </button>
+    </li>
+</ul>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold">
+                    @(activeTab == Tab.AllStudents ? "Target Course for Enrollment" : "Select Course")
+                </label>
+                <select class="form-select" @bind="selectedCourseId" @bind:after="OnCourseChangedAsync">
+                    <option value="0">-- Choose a course --</option>
+                    @foreach (var course in courses)
+                    {
+                        <option value="@course.Id">@course.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-5 ms-auto">
+                <label class="form-label small fw-semibold">Search Students</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                    <input class="form-control" placeholder="Search by name or email..."
+                           @bind="searchQuery" @bind:event="oninput" />
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (isLoading)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border" style="color: var(--lms-tertiary);" role="status"></div>
+        <p class="mt-2 text-muted">Loading students...</p>
+    </div>
+}
+else if (courses.Count == 0)
+{
+    <div class="card text-center py-5 px-4">
+        <i class="bi bi-journal-x fs-1 mb-2" style="color: var(--lms-secondary);"></i>
+        <h5 class="fw-bold" style="color: var(--lms-secondary);">You are not responsible for any course yet</h5>
+        <p class="text-muted mb-0">Ask an administrator to assign you to one or more courses. You can then enroll students here.</p>
+    </div>
+}
+else if (activeTab == Tab.AllStudents)
+{
+    var visible = FilterUsers(allStudents);
+    <div class="card">
+        <div class="card-body p-0">
+            @if (!visible.Any())
+            {
+                <div class="p-4 text-center text-muted">No students found.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Student</th>
+                                <th class="d-none d-sm-table-cell">Email</th>
+                                <th class="d-none d-md-table-cell">Enrolled Courses</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var student in visible)
+                            {
+                                var alreadyInTarget = selectedCourseId > 0 &&
+                                    (student.CourseIds.Contains(selectedCourseId) || student.CourseId == selectedCourseId);
+                                <tr>
+                                    <td class="fw-semibold">@student.Name</td>
+                                    <td class="d-none d-sm-table-cell text-muted">@student.Email</td>
+                                    <td class="d-none d-md-table-cell">
+                                        @if (student.CourseNames.Any())
+                                        {
+                                            <div class="d-flex flex-wrap gap-1">
+                                                @foreach (var cn in student.CourseNames)
+                                                {
+                                                    <span class="badge" style="background: var(--lms-secondary-soft); color: var(--lms-secondary);">@cn</span>
+                                                }
+                                            </div>
+                                        }
+                                        else if (!string.IsNullOrEmpty(student.CourseName))
+                                        {
+                                            <span class="badge" style="background: var(--lms-secondary-soft); color: var(--lms-secondary);">@student.CourseName</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted small">Not enrolled</span>
+                                        }
+                                    </td>
+                                    <td class="text-end">
+                                        @if (alreadyInTarget)
+                                        {
+                                            <span class="badge rounded-pill px-3 py-2" style="background: var(--lms-tertiary-soft); color: var(--lms-tertiary-hover);">
+                                                <i class="bi bi-check-lg me-1"></i>Enrolled
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <button class="btn btn-sm btn-primary"
+                                                    disabled="@(selectedCourseId == 0 || busyUserId == student.Id)"
+                                                    @onclick="() => EnrollAsync(student)">
+                                                @if (busyUserId == student.Id)
+                                                {
+                                                    <span class="spinner-border spinner-border-sm me-1"></span>
+                                                }
+                                                <i class="bi bi-plus-circle me-1"></i> Add to Course
+                                            </button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+}
+else
+{
+    var visible = FilterStudents(courseStudents);
+    <div class="card">
+        <div class="card-body p-0">
+            @if (selectedCourseId == 0)
+            {
+                <div class="p-4 text-center text-muted">Select a course above to view and manage its enrolled students.</div>
+            }
+            else if (!visible.Any())
+            {
+                <div class="p-4 text-center text-muted">No students enrolled in this course yet.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Student</th>
+                                <th class="d-none d-sm-table-cell">Email</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var student in visible)
+                            {
+                                <tr>
+                                    <td class="fw-semibold">@student.Name</td>
+                                    <td class="d-none d-sm-table-cell text-muted">@student.Email</td>
+                                    <td class="text-end">
+                                        <button class="btn btn-sm btn-outline-danger"
+                                                disabled="@(busyUserId == student.Id)"
+                                                @onclick="() => RemoveFromCourseAsync(student)">
+                                            <i class="bi bi-person-dash me-1"></i> Remove from Course
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private enum Tab { AllStudents, ByCourse }
+
+    private Tab activeTab = Tab.AllStudents;
+    private List<CourseDto> courses = [];
+    private List<UserDto> allStudents = [];
+    private List<StudentDto> courseStudents = [];
+    private int selectedCourseId;
+    private string searchQuery = string.Empty;
+    private bool isLoading = true;
+    private string? busyUserId;
+    private string? successMessage;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        isLoading = true;
+        try
+        {
+            // Only the courses this teacher is responsible for (CurrentUserHasAccess = assigned teacher).
+            var coursesResult = await CourseService.GetAllCoursesAsync(1, 200);
+            courses = (coursesResult?.Items ?? [])
+                .Where(c => c.CurrentUserHasAccess)
+                .OrderBy(c => c.Name)
+                .ToList();
+            if (courses.Count > 0)
+                selectedCourseId = courses[0].Id;
+
+            await LoadAllStudentsAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to load data: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SwitchTabAsync(Tab tab)
+    {
+        activeTab = tab;
+        searchQuery = string.Empty;
+        if (tab == Tab.AllStudents)
+            await LoadAllStudentsAsync();
+        else
+            await LoadCourseStudentsAsync();
+    }
+
+    private async Task OnCourseChangedAsync()
+    {
+        if (activeTab == Tab.ByCourse)
+            await LoadCourseStudentsAsync();
+    }
+
+    private async Task LoadAllStudentsAsync()
+    {
+        isLoading = true;
+        try
+        {
+            allStudents = (await UserService.GetAllUsersAsync(1, 200))?.Items ?? [];
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadCourseStudentsAsync()
+    {
+        if (selectedCourseId == 0)
+        {
+            courseStudents = [];
+            return;
+        }
+
+        isLoading = true;
+        try
+        {
+            courseStudents = await UserService.GetUsersByCourseAsync(selectedCourseId) ?? [];
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task EnrollAsync(UserDto student)
+    {
+        if (selectedCourseId == 0) return;
+
+        busyUserId = student.Id;
+        errorMessage = null;
+        successMessage = null;
+
+        try
+        {
+            var ok = await UserService.EnrollUserInCourseAsync(student.Id, selectedCourseId);
+            if (ok)
+            {
+                var courseName = courses.FirstOrDefault(c => c.Id == selectedCourseId)?.Name ?? "course";
+                successMessage = $"{student.Name} added to {courseName}.";
+                await LoadAllStudentsAsync();
+            }
+            else
+            {
+                errorMessage = $"Failed to add {student.Name} to the course.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to add student: {ex.Message}";
+        }
+        finally
+        {
+            busyUserId = null;
+        }
+    }
+
+    private async Task RemoveFromCourseAsync(StudentDto student)
+    {
+        if (selectedCourseId == 0) return;
+
+        busyUserId = student.Id;
+        errorMessage = null;
+        successMessage = null;
+
+        try
+        {
+            var ok = await UserService.RemoveUserFromCourseAsync(student.Id, selectedCourseId);
+            if (ok)
+            {
+                successMessage = $"{student.Name} removed from course.";
+                await LoadCourseStudentsAsync();
+            }
+            else
+            {
+                errorMessage = $"Failed to remove {student.Name}.";
+            }
+        }
+        finally
+        {
+            busyUserId = null;
+        }
+    }
+
+    private List<UserDto> FilterUsers(List<UserDto> source)
+    {
+        if (string.IsNullOrWhiteSpace(searchQuery)) return source;
+        var q = searchQuery.Trim();
+        return source.Where(u =>
+            u.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            u.Email.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    private List<StudentDto> FilterStudents(List<StudentDto> source)
+    {
+        if (string.IsNullOrWhiteSpace(searchQuery)) return source;
+        var q = searchQuery.Trim();
+        return source.Where(u =>
+            u.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            u.Email.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+}

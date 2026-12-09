@@ -1,0 +1,125 @@
+﻿@page "/Account/Manage"
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+@using LMS.Blazor.Data
+
+@inject UserManager<ApplicationUser> UserManager
+@inject SignInManager<ApplicationUser> SignInManager
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Profile</PageTitle>
+
+<h3>Profile</h3>
+<p class="text-muted small mb-4">Your account details. Contact an administrator to change your username or role.</p>
+
+<StatusMessage />
+
+<div class="lms-profile-grid mb-4">
+    <div class="lms-profile-field">
+        <div class="lms-profile-label"><i class="bi bi-person"></i> Username</div>
+        <div class="lms-profile-value">@username</div>
+    </div>
+    <div class="lms-profile-field">
+        <div class="lms-profile-label"><i class="bi bi-envelope"></i> Email</div>
+        <div class="lms-profile-value d-flex align-items-center gap-2 flex-wrap">
+            <span>@email</span>
+            @if (emailConfirmed)
+            {
+                <span class="badge rounded-pill" style="background:#DCFCE7;color:#15803D;"><i class="bi bi-patch-check-fill me-1"></i>Verified</span>
+            }
+            else
+            {
+                <span class="badge rounded-pill" style="background:#FEF3C7;color:#B45309;">Not verified</span>
+            }
+        </div>
+        <a href="Account/Manage/Email" class="small">Change email</a>
+    </div>
+    <div class="lms-profile-field">
+        <div class="lms-profile-label"><i class="bi bi-shield-check"></i> Role</div>
+        <div class="lms-profile-value">@(roles.Count > 0 ? string.Join(", ", roles) : "No role assigned")</div>
+    </div>
+    <div class="lms-profile-field">
+        <div class="lms-profile-label"><i class="bi bi-key"></i> Password</div>
+        <div class="lms-profile-value">••••••••</div>
+        <a href="Account/Manage/ChangePassword" class="small">Change password</a>
+    </div>
+</div>
+
+<h5 class="fw-bold mb-3" style="color: var(--lms-secondary);">Contact information</h5>
+<EditForm Model="Input" FormName="profile" OnValidSubmit="OnValidSubmitAsync" method="post" style="max-width: 480px;">
+    <DataAnnotationsValidator />
+    <ValidationSummary class="text-danger" role="alert" />
+    <div class="form-floating mb-3">
+        <InputText @bind-Value="Input.PhoneNumber" id="Input.PhoneNumber" class="form-control" placeholder="Enter your phone number" />
+        <label for="Input.PhoneNumber" class="form-label">Phone number</label>
+        <ValidationMessage For="() => Input.PhoneNumber" class="text-danger" />
+    </div>
+    <button type="submit" class="btn btn-primary px-4">
+        <i class="bi bi-check2 me-1"></i> Save changes
+    </button>
+</EditForm>
+
+@code {
+    private ApplicationUser? user;
+    private string? username;
+    private string? email;
+    private bool emailConfirmed;
+    private IList<string> roles = [];
+    private string? phoneNumber;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+
+        user = await UserManager.GetUserAsync(HttpContext.User);
+        if (user is null)
+        {
+            RedirectManager.RedirectToInvalidUser(UserManager, HttpContext);
+            return;
+        }
+
+        username = await UserManager.GetUserNameAsync(user);
+        email = await UserManager.GetEmailAsync(user);
+        emailConfirmed = await UserManager.IsEmailConfirmedAsync(user);
+        roles = await UserManager.GetRolesAsync(user);
+        phoneNumber = await UserManager.GetPhoneNumberAsync(user);
+
+        Input.PhoneNumber ??= phoneNumber;
+    }
+
+    private async Task OnValidSubmitAsync()
+    {
+        if (user is null)
+        {
+            RedirectManager.RedirectToInvalidUser(UserManager, HttpContext);
+            return;
+        }
+
+        if (Input.PhoneNumber != phoneNumber)
+        {
+            var setPhoneResult = await UserManager.SetPhoneNumberAsync(user, Input.PhoneNumber);
+            if (!setPhoneResult.Succeeded)
+            {
+                RedirectManager.RedirectToCurrentPageWithStatus("Error: Failed to set phone number.", HttpContext);
+                return;
+            }
+        }
+
+        await SignInManager.RefreshSignInAsync(user);
+        RedirectManager.RedirectToCurrentPageWithStatus("Your profile has been updated", HttpContext);
+    }
+
+    private sealed class InputModel
+    {
+        [Phone]
+        [Display(Name = "Phone number")]
+        public string? PhoneNumber { get; set; }
+    }
+}

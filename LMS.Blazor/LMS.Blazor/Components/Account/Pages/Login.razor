@@ -1,0 +1,287 @@
+@page "/Account/Login"
+
+@using System.ComponentModel.DataAnnotations
+@using LMS.Blazor.Services
+@using LMS.Shared.DTOs.AuthDtos
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Identity
+@using LMS.Blazor.Data
+
+@inject UserManager<ApplicationUser> UserManager
+@inject SignInManager<ApplicationUser> SignInManager
+@inject ILogger<Login> Logger
+@inject NavigationManager NavigationManager
+@inject IdentityRedirectManager RedirectManager
+@inject IHttpClientFactory HttpClientFactory
+@inject ITokenStorage TokenStorage
+
+<PageTitle>Sign In — Nova</PageTitle>
+
+<div class="lms-auth-wrapper">
+    <div class="container" style="max-width: 920px;">
+        <div class="lms-auth-card row g-0">
+            <div class="col-md-5 lms-auth-aside d-flex flex-column justify-content-between">
+                <div>
+                    <span class="lms-role-badge mb-3"><i class="bi bi-stars"></i> Nova</span>
+                    <h2 class="fw-bold mb-2">Welcome back to your learning studio.</h2>
+                    <p class="small mb-0" style="color: rgba(255,255,255,0.78);">
+                        Sign in to access your role-tailored workspace for courses, live notifications, modules, and submissions.
+                    </p>
+                </div>
+                <div class="mt-4 pt-3 border-top border-white border-opacity-10 small" style="color: rgba(255,255,255,0.72);">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <i class="bi bi-shield-check" style="color: var(--lms-tertiary-bright);"></i>
+                        <span>Role-based workspaces</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-broadcast" style="color: var(--lms-tertiary-bright);"></i>
+                        <span>Real-time WebSocket alerts</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-7 p-4 p-md-5">
+                <section>
+                    <h3 class="fw-bold mb-1" style="color: var(--lms-secondary);">Sign in</h3>
+                    <p class="text-muted small mb-4">Enter your email and password to continue.</p>
+
+                    <StatusMessage Message="@errorMessage" />
+
+                    <EditForm EditContext="editContext" method="post" OnSubmit="LoginUser" FormName="login">
+                        <DataAnnotationsValidator />
+                        <ValidationSummary class="text-danger" role="alert" />
+
+                        <div class="form-floating mb-3">
+                            <InputText @bind-Value="Input.Email"
+                                       id="Input.Email"
+                                       class="form-control"
+                                       autocomplete="username webauthn"
+                                       placeholder="name@example.com" />
+                            <label for="Input.Email">Email</label>
+                            <ValidationMessage For="() => Input.Email" class="text-danger" />
+                        </div>
+
+                        <div class="form-floating mb-3">
+                            <InputText type="password"
+                                       @bind-Value="Input.Password"
+                                       id="Input.Password"
+                                       class="form-control"
+                                       autocomplete="current-password"
+                                       placeholder="password" />
+                            <label for="Input.Password">Password</label>
+                            <ValidationMessage For="() => Input.Password" class="text-danger" />
+                        </div>
+
+                        <div class="form-check mb-4">
+                            <InputCheckbox @bind-Value="Input.RememberMe"
+                                           class="form-check-input"
+                                           id="rememberMe" />
+                            <label class="form-check-label" for="rememberMe">
+                                Remember me
+                            </label>
+                        </div>
+
+                        <button type="submit" class="w-100 btn btn-primary btn-lg">
+                            Sign in
+                        </button>
+
+                        <hr class="my-4" />
+
+                        <div class="small text-center d-flex flex-column gap-1">
+                            <a href="Account/ForgotPassword">Forgot your password?</a>
+                            <span>
+                                New student?
+                                <a href="@(NavigationManager.GetUriWithQueryParameters("Account/Register", new Dictionary<string, object?> { ["ReturnUrl"] = ReturnUrl }))" class="fw-semibold">
+                                    Create a student account
+                                </a>
+                            </span>
+                            <a href="Account/ResendEmailConfirmation">Resend email confirmation</a>
+                        </div>
+                    </EditForm>
+                </section>
+            </div>
+        </div>
+    </div>
+</div>
+@code {
+    private string? errorMessage;
+    private EditContext editContext = default!;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = default!;
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+
+        editContext = new EditContext(Input);
+
+        if (HttpMethods.IsGet(HttpContext.Request.Method))
+        {
+            // Clear the existing external cookie to ensure a clean login process
+            await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
+        }
+    }
+
+    public async Task LoginUser()
+    {
+        if (!string.IsNullOrEmpty(Input.Passkey?.Error))
+        {
+            errorMessage = $"Error: {Input.Passkey.Error}";
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(Input.Passkey?.CredentialJson))
+        {
+            var passkeyResult = await SignInManager.PasskeySignInAsync(Input.Passkey.CredentialJson);
+            if (passkeyResult.IsLockedOut)
+            {
+                Logger.LogWarning("User account locked out.");
+                RedirectManager.RedirectTo("Account/Lockout");
+                return;
+            }
+
+            if (passkeyResult.Succeeded)
+            {
+                await SignInManager.SignOutAsync();
+                errorMessage = "Error: Password sign-in is required to establish an API session.";
+                return;
+            }
+
+            errorMessage = "Error: Invalid login attempt.";
+            return;
+        }
+
+        if (!editContext.Validate())
+        {
+            return;
+        }
+
+        var user = await UserManager.FindByEmailAsync(Input.Email);
+        if (user is null)
+        {
+            errorMessage = "Error: Invalid login attempt.";
+            return;
+        }
+
+        var checkResult = await SignInManager.CheckPasswordSignInAsync(user, Input.Password, lockoutOnFailure: true);
+
+        if (checkResult.RequiresTwoFactor)
+        {
+            await SignInManager.PasswordSignInAsync(user.UserName!, Input.Password, Input.RememberMe, lockoutOnFailure: true);
+            RedirectManager.RedirectTo(
+                "Account/LoginWith2fa",
+                new() { ["returnUrl"] = ReturnUrl, ["rememberMe"] = Input.RememberMe });
+            return;
+        }
+
+        if (checkResult.IsLockedOut)
+        {
+            Logger.LogWarning("User account locked out.");
+            RedirectManager.RedirectTo("Account/Lockout");
+            return;
+        }
+
+        // Identity reports NotAllowed before verifying the password, so only reveal the
+        // "unconfirmed email" hint when the password is actually correct.
+        if (checkResult.IsNotAllowed && await UserManager.CheckPasswordAsync(user, Input.Password))
+        {
+            Logger.LogInformation("User {UserId} attempted login with unconfirmed email.", user.Id);
+            errorMessage = "Error: Please confirm your email before signing in. Use \"Resend email confirmation\" below if you did not receive the link.";
+            return;
+        }
+
+        if (!checkResult.Succeeded)
+        {
+            errorMessage = "Error: Invalid login attempt.";
+            return;
+        }
+
+        var roles = await UserManager.GetRolesAsync(user);
+        if (roles.Count == 0)
+        {
+            Logger.LogWarning("User {UserId} attempted login without any assigned role.", user.Id);
+            errorMessage = "Error: Your account does not have an assigned role. Please contact an administrator.";
+            return;
+        }
+
+        var tokenSuccess = await GetAndStoreJwtTokenAsync(user.Id, user.UserName!, Input.Email, Input.Password);
+        Input.Password = string.Empty;
+
+        if (!tokenSuccess)
+        {
+            errorMessage = "Error: Unable to connect to API. Please ensure the API is running and try again.";
+            return;
+        }
+
+        await SignInManager.SignInAsync(user, Input.RememberMe);
+        Logger.LogInformation("User {UserId} logged in with role(s): {Roles}.", user.Id, string.Join(", ", roles));
+        RedirectManager.RedirectTo(ReturnUrl);
+    }
+
+    private async Task<bool> GetAndStoreJwtTokenAsync(string userId, string userName, string email, string password)
+    {
+        try
+        {
+            var httpClient = HttpClientFactory.CreateClient("LmsApiClient");
+
+            var loginRequest = new UserAuthDto
+            {
+                UserName = userName,
+                Email = email,
+                Password = password
+            };
+
+            var response = await httpClient.PostAsJsonAsync("api/auth/login", loginRequest);
+
+            if (response.IsSuccessStatusCode)
+            {
+                var tokens = await response.Content.ReadFromJsonAsync<TokenDto>();
+
+                if (tokens != null &&
+                    !string.IsNullOrWhiteSpace(tokens.AccessToken) &&
+                    !string.IsNullOrWhiteSpace(tokens.RefreshToken))
+                {
+                    await TokenStorage.StoreTokensAsync(userId, tokens);
+                    Logger.LogInformation("JWT tokens stored for user {UserId}", userId);
+                    return true;
+                }
+
+                Logger.LogWarning("Failed to deserialize valid tokens from API response");
+                return false;
+            }
+
+            Logger.LogWarning("Failed to get JWT tokens from API. Status: {StatusCode}", response.StatusCode);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error getting JWT tokens from API");
+            return false;
+        }
+    }
+
+
+
+    private sealed class InputModel
+    {
+        [Required]
+        [EmailAddress]
+        public string Email { get; set; } = "";
+
+        [Required]
+        [DataType(DataType.Password)]
+        public string Password { get; set; } = "";
+
+        [Display(Name = "Remember me?")]
+        public bool RememberMe { get; set; }
+
+        public PasskeyInputModel? Passkey { get; set; }
+    }
+}

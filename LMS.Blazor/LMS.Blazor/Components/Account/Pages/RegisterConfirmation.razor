@@ -1,0 +1,79 @@
+@page "/Account/RegisterConfirmation"
+
+@using System.Text
+@using LMS.Blazor.Services
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.AspNetCore.WebUtilities
+@using LMS.Blazor.Data
+
+@inject UserManager<ApplicationUser> UserManager
+@inject IEmailSender<ApplicationUser> EmailSender
+@inject NavigationManager NavigationManager
+@inject IdentityRedirectManager RedirectManager
+@inject IWebHostEnvironment Env
+
+<PageTitle>Register confirmation</PageTitle>
+
+<div class="lms-auth-wrapper">
+    <div class="container" style="max-width: 560px;">
+        <div class="lms-auth-card p-4 p-md-5">
+            <span class="lms-role-badge mb-3"><i class="bi bi-envelope-check-fill"></i> Email Confirmation</span>
+            <h3 class="fw-bold mb-2" style="color: var(--lms-secondary);">Confirm your account</h3>
+
+            <StatusMessage Message="@statusMessage" />
+
+            @if (emailConfirmationLink is not null)
+            {
+                <div class="alert alert-warning small mb-4">
+                    <strong>Development Mode (no SMTP server configured):</strong><br />
+                    <a href="@emailConfirmationLink" class="fw-semibold">Click here to confirm your account</a>
+                </div>
+            }
+            else
+            {
+                <p role="alert" class="text-muted mb-4">Please check your email to confirm your account.</p>
+            }
+
+            <a href="/Account/Login" class="btn btn-primary">Go to Sign In</a>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string? emailConfirmationLink;
+    private string? statusMessage;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromQuery]
+    private string? Email { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Email is null)
+        {
+            RedirectManager.RedirectTo("");
+            return;
+        }
+
+        var user = await UserManager.FindByEmailAsync(Email);
+        if (user is null)
+        {
+            HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
+            statusMessage = "Error finding user for unspecified email";
+        }
+        else if (Env.IsDevelopment() && EmailSender is AppEmailSender appSender && !appSender.IsSmtpConfigured)
+        {
+            var userId = await UserManager.GetUserIdAsync(user);
+            var code = await UserManager.GenerateEmailConfirmationTokenAsync(user);
+            code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code));
+            emailConfirmationLink = NavigationManager.GetUriWithQueryParameters(
+                NavigationManager.ToAbsoluteUri("Account/ConfirmEmail").AbsoluteUri,
+                new Dictionary<string, object?> { ["userId"] = userId, ["code"] = code, ["returnUrl"] = ReturnUrl });
+        }
+    }
+}

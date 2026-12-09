@@ -1,0 +1,58 @@
+:root {
+    /* ============================================================
+       60 / 30 / 10 Color System — Nova Studio
+       60% Main (Warm Ivory & Linen Surfaces): #F6F5F1 / #FFFFFF
+       30% Secondary (Deep Forest Teal):       #0F3D3E / #164E4F
+       10% Tertiary (Electric Saffron Gold):   #D97706 / #F59E0B
+       ============================================================ */
+    --lms-main-bg: #F6F5F1;
+    --lms-main-surface: #FFFFFF;
+    --lms-main-surface-alt: #EFECE4;
+    --lms-main-ink: #18181B;
+    --lms-main-muted: #57534E;
+    --lms-main-border: #E4E0D8;
+
+    --lms-secondary: #0F3D3E;
+    --lms-secondary-mid: #165254;
+    --lms-secondary-deep: #092728;
+    --lms-secondary-soft: #E6F0EF;
+    --lms-secondary-ink: #FFFFFF;
+
+    --lms-tertiary: #D97706;
+    --lms-tertiary-bright: #F59E0B;
+    --lms-tertiary-hover: #B45309;
+    --lms-tertiary-soft: #FEF3C7;
+    --lms-tertiary-ink: #FFFFFF;
+
+    /* Core BlazorBlueprint tokens mapped to 60-30-10 */
+    --background: #F6F5F1;
+    --foreground: #18181B;
+    --card: #FFFFFF;
+    --card-foreground: #18181B;
+    --popover: #FFFFFF;
+    --popover-foreground: #18181B;
+    --primary: #D97706;
+    --primary-foreground: #FFFFFF;
+    --secondary: #0F3D3E;
+    --secondary-foreground: #FFFFFF;
+    --muted: #EFECE4;
+    --muted-foreground: #57534E;
+    --accent: #FEF3C7;
+    --accent-foreground: #B45309;
+    --destructive: #DC2626;
+    --destructive-foreground: #FFFFFF;
+    --border: #E4E0D8;
+    --input: #E4E0D8;
+    --ring: #D97706;
+    --radius: 0.85rem;
+}
+
+* {
+    border-color: var(--border);
+}
+
+body {
+    background-color: var(--lms-main-bg);
+    color: var(--lms-main-ink);
+    font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+}

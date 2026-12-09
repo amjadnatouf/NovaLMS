@@ -1,0 +1,211 @@
+.lms-topnav {
+    max-width: 1380px;
+    margin: 0 auto;
+    padding: 0.7rem 1rem;
+}
+
+.lms-topnav-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.25rem;
+}
+
+.lms-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    text-decoration: none;
+    flex-shrink: 0;
+}
+
+.lms-brand-mark {
+    width: 2.35rem;
+    height: 2.35rem;
+    border-radius: 0.75rem;
+    background: linear-gradient(135deg, var(--lms-tertiary) 0%, var(--lms-tertiary-bright) 100%);
+    color: #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    box-shadow: 0 6px 16px rgba(217, 119, 6, 0.35);
+}
+
+.lms-brand-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.05;
+}
+
+.lms-brand-title {
+    color: #FFFFFF;
+    font-weight: 800;
+    font-size: 1.05rem;
+    letter-spacing: -0.02em;
+}
+
+.lms-brand-sub {
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    font-weight: 700;
+}
+
+.lms-mobile-toggle {
+    background: rgba(255, 255, 255, 0.12);
+    color: #FFFFFF;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 0.65rem;
+    padding: 0.38rem 0.65rem;
+    font-size: 1.15rem;
+    line-height: 1;
+}
+
+.lms-nav-collapse {
+    display: none;
+    width: 100%;
+    flex-direction: column;
+    gap: 0.85rem;
+    padding-top: 0.5rem;
+}
+
+.lms-nav-collapse.open {
+    display: flex;
+}
+
+.lms-nav-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.lms-nav-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+::deep .lms-nav-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    padding: 0.48rem 0.88rem;
+    border-radius: 999px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.84);
+    text-decoration: none;
+    transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+::deep .lms-nav-pill:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #FFFFFF;
+}
+
+::deep .lms-nav-pill.active,
+::deep .lms-nav-pill.active:hover {
+    background: var(--lms-tertiary);
+    color: #FFFFFF;
+    box-shadow: 0 4px 14px rgba(217, 119, 6, 0.36);
+}
+
+/* A mouse click must not leave a second pill looking selected; keyboard focus still shows a ring. */
+::deep .lms-nav-pill:focus:not(:focus-visible) {
+    outline: none;
+    box-shadow: none;
+}
+
+::deep .lms-nav-pill.active:focus:not(:focus-visible) {
+    box-shadow: 0 4px 14px rgba(217, 119, 6, 0.36);
+}
+
+::deep .lms-nav-pill:focus-visible {
+    outline: 2px solid var(--lms-tertiary-bright, #FBBF24);
+    outline-offset: 2px;
+}
+
+::deep .lms-nav-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.48rem 1rem;
+    border-radius: 999px;
+    font-size: 0.86rem;
+    font-weight: 700;
+    background: var(--lms-tertiary);
+    color: #FFFFFF;
+    text-decoration: none;
+}
+
+.lms-user-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    padding: 0.3rem 0.7rem;
+}
+
+.lms-user-name {
+    color: #FFFFFF;
+    font-size: 0.8rem;
+    font-weight: 600;
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lms-user-role {
+    background: var(--lms-tertiary);
+    color: #FFFFFF;
+    font-size: 0.66rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+}
+
+.lms-icon-btn,
+::deep .lms-icon-btn {
+    background: rgba(255, 255, 255, 0.12);
+    color: #FFFFFF;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 0.7rem;
+    padding: 0.4rem 0.62rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    line-height: 1;
+    transition: background-color 0.16s ease;
+}
+
+.lms-icon-btn:hover,
+::deep .lms-icon-btn:hover {
+    background: rgba(255, 255, 255, 0.22);
+    color: #FFFFFF;
+}
+
+@media (min-width: 992px) {
+    .lms-topnav {
+        padding: 0.75rem 2rem;
+    }
+
+    .lms-nav-collapse {
+        display: flex !important;
+        width: auto;
+        flex: 1;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: 0;
+    }
+}

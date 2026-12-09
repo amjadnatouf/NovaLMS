@@ -1,0 +1,561 @@
+﻿@page "/student/activities/{ActivityId:int}/submit"
+@attribute [Authorize(Roles = "Student")]
+@using LMS.Blazor.Client.Components
+@using LMS.Blazor.Client.Uploads
+@using LMS.Shared.DTOs.Activity
+@using LMS.Shared.DTOs.Document
+@using LMS.Shared.DTOs.Submission
+@using LMS.Shared.DTOs.SubmissionComment
+@inject IActivityService ActivityService
+@inject IDocumentService DocumentService
+@inject ISubmissionService SubmissionService
+@inject NavigationManager Navigation
+
+<PageTitle>Submit Activity</PageTitle>
+
+<div class="container py-4" style="max-width:860px;">
+
+    @* ---- Header ---- *@
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <h2 class="mb-0">Submit Activity</h2>
+        <button class="btn btn-outline-secondary" @onclick="GoBack">
+            <i class="bi bi-arrow-left"></i>
+            <span class="d-none d-md-inline ms-1">Back to Dashboard</span>
+        </button>
+    </div>
+
+    @* ---- Feedback ---- *@
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            <i class="bi bi-check-circle me-2"></i>@successMessage
+            <button type="button" class="btn-close" @onclick="() => successMessage = null"></button>
+        </div>
+    }
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            @errorMessage
+            <button type="button" class="btn-close" @onclick="() => errorMessage = null"></button>
+        </div>
+    }
+
+    @* ---- Loading ---- *@
+    @if (isLoading)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <p class="mt-2 text-muted">Loading activity...</p>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(loadError))
+    {
+        <div class="alert alert-danger">
+            <p>@loadError</p>
+            <button class="btn btn-outline-danger btn-sm" @onclick="LoadActivityAsync">Retry</button>
+        </div>
+    }
+    else if (activity is null)
+    {
+        <div class="alert alert-warning">Activity not found.</div>
+    }
+    else
+    {
+        @* ==============================
+           ACTIVITY INFO CARD
+           ============================== *@
+        <div class="card mb-4">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <span class="badge @GetActivityTypeBadge(activity.ActivityTypeName) me-2">@activity.ActivityTypeName</span>
+                    <span class="fw-semibold">@activity.ModuleName</span>
+                </div>
+                @if (isOverdue)
+                {
+                    <span class="badge bg-danger">
+                        <i class="bi bi-exclamation-triangle me-1"></i>Deadline Passed
+                    </span>
+                }
+                else
+                {
+                    <span class="badge bg-success">
+                        <i class="bi bi-clock me-1"></i>Open
+                    </span>
+                }
+            </div>
+            <div class="card-body">
+                <h4 class="fw-bold mb-2">@activity.Name</h4>
+                @if (!string.IsNullOrEmpty(activity.Description))
+                {
+                    <p class="text-muted mb-3">@activity.Description</p>
+                }
+
+                <div class="row g-2 small">
+                    <div class="col-6 col-md-3">
+                        <span class="text-muted d-block">Opens</span>
+                        <span>@(activity.StartTime?.ToString("MMM d, yyyy HH:mm") ?? "—")</span>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <span class="text-muted d-block">Deadline</span>
+                        <span class="@(isOverdue ? "text-danger fw-semibold" : "")">
+                            @activity.EndTime.ToString("MMM d, yyyy HH:mm")
+                        </span>
+                    </div>
+                    @if (!isOverdue)
+                    {
+                        <div class="col-12 col-md-6">
+                            <span class="text-muted d-block">Time Remaining</span>
+                            <span class="@(timeRemaining.TotalHours < 24 ? "text-warning fw-semibold" : "text-success")">
+                                @FormatTimeRemaining(timeRemaining)
+                            </span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        @* ==============================
+           ACTIVITY DOCUMENTS
+           ============================== *@
+        @if (activity.DocumentCount > 0)
+        {
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h6 class="mb-0"><i class="bi bi-file-earmark-text me-2"></i>Activity Materials</h6>
+                </div>
+                <div class="card-body p-0">
+                    @if (!activityDocuments.Any())
+                    {
+                        <p class="text-muted p-3 mb-0">
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                            Loading materials...
+                        </p>
+                    }
+                    else
+                    {
+                        <ul class="list-group list-group-flush">
+                            @foreach (var doc in activityDocuments)
+                            {
+                                <li class="list-group-item px-3 py-2">
+                                    <div class="d-flex align-items-center gap-3">
+                                        <i class="bi bi-file-earmark-text fs-4 text-muted flex-shrink-0"></i>
+                                        <div class="overflow-hidden">
+                                            <div class="fw-semibold small text-truncate">@doc.DisplayName</div>
+                                        </div>
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </div>
+        }
+
+        @* ==============================
+           EXISTING SUBMISSION (if any)
+           ============================== *@
+        @if (existingSubmission is not null && !showResubmitForm)
+        {
+            <div class="card mb-4 border-success">
+                <div class="card-header bg-success bg-opacity-10 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h6 class="mb-0 text-success">
+                        <i class="bi bi-check-circle me-2"></i>Your submission
+                    </h6>
+                    <div class="d-flex gap-2 flex-wrap">
+                        @if (existingSubmission.IsLate)
+                        {
+                            <span class="badge bg-danger">Late</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-success">On time</span>
+                        }
+                        <span class="text-muted small">
+                            @existingSubmission.SubmittedAt.ToString("MMM d, yyyy HH:mm")
+                        </span>
+                    </div>
+                </div>
+                <div class="card-body">
+                    @if (!string.IsNullOrEmpty(existingSubmission.Body))
+                    {
+                        <p class="small fw-semibold text-muted mb-1">Answer</p>
+                        <div class="border rounded p-3 bg-light small" style="white-space:pre-wrap;">
+                            @existingSubmission.Body
+                        </div>
+                    }
+                    @if (existingSubmission.Document is not null)
+                    {
+                        <p class="small fw-semibold text-muted mb-1">Attached file</p>
+                        <div class="border rounded p-3 bg-light">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div>
+                                    <div class="fw-semibold">@existingSubmission.Document.DisplayName</div>
+                                    @if (!string.IsNullOrWhiteSpace(existingSubmission.Document.Description))
+                                    {
+                                        <div class="text-muted small">@existingSubmission.Document.Description</div>
+                                    }
+                                </div>
+                                <a class="btn btn-sm btn-primary"
+                                   href="@DocumentService.GetDocumentFileUrl(existingSubmission.Document.Id, true)"
+                                   target="_blank">
+                                    <i class="bi bi-download me-1"></i>Download file
+                                </a>
+                            </div>
+                        </div>
+                    }
+
+                    <hr />
+                    <p class="small fw-semibold text-muted mb-2">
+                        <i class="bi bi-chat-left-text me-1"></i>Teacher Feedback
+                    </p>
+                    @if (TeacherComments.Any())
+                    {
+                        @foreach (var comment in TeacherComments)
+                        {
+                            <div class="border rounded p-3 bg-white small mb-2">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="fw-semibold">@comment.AuthorName</span>
+                                    <span class="text-muted">@comment.CreatedAt.ToString("MMM d, yyyy HH:mm")</span>
+                                </div>
+                                <div style="white-space:pre-wrap;">@comment.Text</div>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <p class="text-muted small mt-3 mb-0">
+                            <i class="bi bi-hourglass-split me-1"></i>Feedback not yet given.
+                        </p>
+                    }
+
+                    @* ---- Re-submit option (only if deadline not passed) ---- *@
+                    @if (!isOverdue)
+                    {
+                        <div class="mt-3">
+                            <button class="btn btn-sm btn-outline-primary"
+                                    @onclick="ToggleEditSubmission">
+                                <i class="bi bi-pencil me-1"></i>
+                                @(showResubmitForm ? "Cancel" : "Resend Submission")
+                            </button>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        @* ==============================
+           SUBMISSION FORM
+           ============================== *@
+        @if (existingSubmission is null || showResubmitForm)
+        {
+            <div class="card mb-4 @(isOverdue ? "border-danger border-opacity-25" : "")">
+                <div class="card-header d-flex bg-success bg-opacity-10 justify-content-between align-items-center">
+                    <h6 class="mb-0 text-success">
+                        <i class="bi bi-send me-2"></i>
+                        @(existingSubmission is null ? "Your Submission" : "Resend Submission")
+                    </h6>
+                    @if (isOverdue)
+                    {
+                        <span class="badge bg-danger">Late submission</span>
+                    }
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">
+                            Your Answer
+                            @if (!isOverdue)
+                            {
+                                <span class="text-danger">*</span>
+                            }
+                        </label>
+                        <textarea class="form-control @(formErrors.ContainsKey("Body") ? "is-invalid" : "")"
+                                    rows="8"
+                                    placeholder="Write your answer here..."
+                                    @bind="submissionBody">
+                        </textarea>
+                        @if (formErrors.TryGetValue("Body", out var bodyErr))
+                        {
+                            <div class="invalid-feedback">@bodyErr</div>
+                        }
+                        <div class="form-text">
+                            @submissionBody.Length characters
+                        </div>
+                    </div>
+                        
+                    <div class="mb-3">
+                        <UploadDocumentField
+                                @bind-Value="documentUpload"
+                                Label="Attach File"
+                                DescriptionPlaceholder="Optional description" />
+                    </div>
+                        
+
+                    @* ---- Submit button ---- *@
+                    <div class="d-flex gap-2 flex-wrap align-items-center">
+                        <button class="btn @(isOverdue ? "btn-warning" : "btn-primary")"
+                                @onclick="SubmitAsync"
+                                disabled="@(isSubmitting || isOverdue)">
+                            @if (isSubmitting)
+                            {
+                                <span class="spinner-border spinner-border-sm me-1"></span>
+                            }
+                            else
+                            {
+                                <i class="bi bi-send me-1"></i>
+                            }
+                            @(existingSubmission is null ? "Submit" : "Resend Submission")
+                        </button>
+
+                        @if (existingSubmission is not null)
+                        {
+                            <button class="btn btn-outline-secondary"
+                                    @onclick="() => showResubmitForm = false">
+                                Cancel
+                            </button>
+                        }
+
+                        @if (isOverdue)
+                        {
+                            <span class="text-danger small">
+                                <i class="bi bi-lock me-1"></i>Submission closed — deadline has passed.
+                            </span>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public int ActivityId { get; set; }
+
+    // ---- Data ----
+    private ActivityDto? activity;
+    private List<DocumentDto> activityDocuments = [];
+    private SubmissionDetailDto? existingSubmission;
+    private IEnumerable<SubmissionCommentDto> TeacherComments =>
+        existingSubmission?.Comments.Where(c => c.AuthorId != existingSubmission.StudentId) ?? Enumerable.Empty<SubmissionCommentDto>();
+
+    // ---- Page state ----
+    private bool isLoading;
+    private string? loadError;
+    private string? successMessage;
+    private string? errorMessage;
+
+    // ---- Deadline helpers ----
+    private bool isOverdue => activity is not null && activity.EndTime < DateTime.Now;
+    private TimeSpan timeRemaining => activity is not null
+        ? activity.EndTime - DateTime.Now
+        : TimeSpan.Zero;
+
+    // ---- Form state ----
+    private string submissionBody = string.Empty;
+    private UploadDocumentValue documentUpload = new();
+
+    private bool isSubmitting;
+    private bool showResubmitForm;
+    private Dictionary<string, string> formErrors = new();
+
+    // ---- Lifecycle ----
+    private int? loadedActivityId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedActivityId != ActivityId)
+        {
+            loadedActivityId = ActivityId;
+            await LoadActivityAsync();
+        }
+    }
+
+    private async Task LoadActivityAsync()
+    {
+        isLoading = true;
+        loadError = null;
+        successMessage = null;
+        errorMessage = null;
+
+        StateHasChanged();
+
+        try
+        {
+            activity = await ActivityService.GetActivityByIdAsync(ActivityId);
+
+            existingSubmission = null;
+            submissionBody = string.Empty;
+            showResubmitForm = false;
+
+            var detail = await ActivityService.GetActivityDetailByIdAsync(ActivityId);
+            activityDocuments = detail?.Documents ?? [];
+
+            var baseSubmission = detail?.Submissions
+                .OrderByDescending(s => s.SubmittedAt)
+                .FirstOrDefault();
+
+            if (baseSubmission is not null)
+            {
+                existingSubmission = await SubmissionService.GetSubmissionDetailByIdAsync(baseSubmission.Id);
+                PopulateFormFromExistingSubmission();
+            }
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Failed to load activity. {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void PopulateFormFromExistingSubmission()
+    {
+        submissionBody = existingSubmission?.Body ?? string.Empty;
+
+        if (existingSubmission?.Document is not null)
+        {
+            documentUpload = new UploadDocumentValue
+            {
+                Description = existingSubmission.Document.Description ?? string.Empty,
+                ExistingContentType = existingSubmission.Document.ContentType,
+                ExistingFileName = existingSubmission.Document.DisplayName,
+                ExistingDocumentId = existingSubmission.Document.Id,
+                RemoveExistingDocument = false,
+                File = null
+            };
+        }
+        else
+        {
+            documentUpload = new UploadDocumentValue();
+        }
+    }
+
+    private void ToggleEditSubmission()
+    {
+        if (!showResubmitForm)
+        {
+            PopulateFormFromExistingSubmission();
+            formErrors.Clear();
+            errorMessage = null;
+            successMessage = null;
+        }
+
+        showResubmitForm = !showResubmitForm;
+    }
+
+    // private Task OnDocumentChanged(UploadDocumentValue? value)
+    // {
+    //     documentUpload = value ?? new UploadDocumentValue();
+    //     return Task.CompletedTask;
+    // }
+
+    // ---- Submit ----
+    private async Task SubmitAsync()
+    {
+        formErrors = ValidateForm();
+        if (formErrors.Any()) return;
+
+        isSubmitting = true;
+        try
+        {
+            if (existingSubmission is null)
+            {
+                var dto = new CreateSubmissionDto
+                {
+                    ActivityId = ActivityId,
+                    Body = submissionBody,
+                    FileDescription = documentUpload.Description,
+                    RemoveFile = documentUpload.RemoveExistingDocument
+                };
+
+                errorMessage = null;
+
+                var createdSubmission = await SubmissionService.CreateSubmissionAsync(dto, documentUpload);
+
+                if (createdSubmission is null)
+                {
+                    errorMessage = "Could not create submission.";
+                    return;
+                }
+                successMessage = "Your submission has been recorded! 🎉";
+                existingSubmission = await SubmissionService.GetSubmissionDetailByIdAsync(createdSubmission.Id);
+            }
+            else
+            {
+                var dto = new UpdateSubmissionDto
+                {
+                    ActivityId = ActivityId,
+                    Body = submissionBody,
+                    FileDescription = documentUpload.Description,
+                    RemoveFile = documentUpload.RemoveExistingDocument
+                };
+                var updatedSubmission = await SubmissionService.UpdateSubmissionAsync(existingSubmission.Id, dto, documentUpload);
+                if (updatedSubmission is null)
+                {
+                    errorMessage = "Could not update submission.";
+                    return;
+                }
+                successMessage = "Your submission has been updated.";
+                existingSubmission = await SubmissionService.GetSubmissionDetailByIdAsync(updatedSubmission.Id);
+            }
+
+            showResubmitForm = false;
+            PopulateFormFromExistingSubmission();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to submit. {ex.Message}";
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+
+    // ---- Validation ----
+    private Dictionary<string, string> ValidateForm()
+    {
+        var errors = new Dictionary<string, string>();
+
+        var hasBody = !string.IsNullOrWhiteSpace(submissionBody);
+        var hasNewFile = documentUpload.HasFile;
+        var keepsExistingFile = existingSubmission?.Document is not null && !documentUpload.RemoveExistingDocument && !hasNewFile;
+
+        if (!hasBody && !hasNewFile && !keepsExistingFile)
+            errors["Body"] = "Please add text or attach a file before submitting.";
+
+        return errors;
+    }
+
+    // ---- Helpers ----
+    private void HandleFilePicked(ChangeEventArgs e) { /* file upload not yet supported */ }
+
+    private void GoBack() => Navigation.NavigateTo("/student/overview");
+
+    private static string FormatTimeRemaining(TimeSpan t)
+    {
+        if (t.TotalDays >= 1)
+            return $"{(int)t.TotalDays}d {t.Hours}h remaining";
+        if (t.TotalHours >= 1)
+            return $"{(int)t.TotalHours}h {t.Minutes}m remaining";
+        return $"{t.Minutes}m remaining";
+    }
+
+    private static string GetActivityTypeBadge(string typeName) => typeName switch
+    {
+        "Assignment" => "bg-warning text-dark",
+        "Exercise" => "bg-danger",
+        "Lecture" => "bg-primary",
+        "E-Learning" => "bg-success",
+        _ => "bg-secondary"
+    };
+
+    private void HandleDocumentDeleted(int _)
+    {
+        if (existingSubmission is not null)
+            existingSubmission = existingSubmission with { Document = null };
+    }
+}

@@ -1,0 +1,272 @@
+@page "/student/overview"
+@attribute [Authorize(Roles = "Student")]
+@using LMS.Shared.DTOs.Activity
+@using LMS.Shared.DTOs.Course
+@using LMS.Shared.DTOs.Module
+@inject ICourseService CourseService
+@inject IModuleService ModuleService
+@inject IActivityService ActivityService
+@inject LiveNotificationClient NotificationClient
+@implements IDisposable
+
+<PageTitle>Dashboard — Nova</PageTitle>
+
+<div class="container-fluid px-0">
+    <div class="lms-hero d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <div class="lms-hero-accent-bar"></div>
+            <span class="lms-role-badge mb-2"><i class="bi bi-speedometer2"></i> Student Dashboard</span>
+            <h2 class="fw-bold mb-1">Dashboard</h2>
+            <p class="lms-hero-subtitle small">
+                Your courses, upcoming deadlines and to-dos at a glance.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-light" href="/student/documents">
+                <i class="bi bi-folder2-open me-1"></i> My Documents
+            </a>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border" style="color: var(--lms-tertiary);" role="status"></div>
+            <p class="mt-2 text-muted">Loading your courses…</p>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(loadError))
+    {
+        <div class="alert alert-danger">
+            <p class="mb-2">@loadError</p>
+            <button class="btn btn-outline-danger btn-sm" @onclick="LoadDashboardAsync">Retry</button>
+        </div>
+    }
+    else if (!courses.Any())
+    {
+        <div class="card text-center py-5 px-4">
+            <i class="bi bi-journal-x fs-1 mb-2" style="color: var(--lms-secondary);"></i>
+            <h5 class="fw-bold" style="color: var(--lms-secondary);">No Enrolled Courses Yet</h5>
+            <p class="text-muted mb-0">Contact your teacher to be added to one or more courses.</p>
+        </div>
+    }
+    else
+    {
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-md-4">
+                <div class="lms-stat-card">
+                    <div class="lms-stat-icon lms-stat-icon-tertiary">
+                        <i class="bi bi-book-half"></i>
+                    </div>
+                    <div>
+                        <div class="lms-stat-value">@courses.Count</div>
+                        <div class="lms-stat-label">Enrolled Courses</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-4">
+                <div class="lms-stat-card">
+                    <div class="lms-stat-icon lms-stat-icon-secondary">
+                        <i class="bi bi-layers-fill"></i>
+                    </div>
+                    <div>
+                        <div class="lms-stat-value">@courses.Sum(c => c.ModuleCount)</div>
+                        <div class="lms-stat-label">Total Modules</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="lms-stat-card">
+                    <div class="lms-stat-icon lms-stat-icon-tertiary">
+                        <i class="bi bi-alarm-fill"></i>
+                    </div>
+                    <div>
+                        <div class="lms-stat-value">@upcomingDeadlines.Count</div>
+                        <div class="lms-stat-label">Upcoming Deadlines</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-lg-8">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0" style="color: var(--lms-secondary);">Enrolled Courses</h5>
+                    <span class="lms-role-badge-soft">@courses.Count active</span>
+                </div>
+
+                <div class="row g-4">
+                    @for (var i = 0; i < courses.Count; i++)
+                    {
+                        var course = courses[i];
+                        var bannerStyle = BannerGradients[i % BannerGradients.Length];
+                        <div class="col-md-6">
+                            <a href="@($"/courses/{course.Id}")" class="text-decoration-none d-block h-100">
+                                <div class="card h-100 lms-canvas-course-card">
+                                    <div class="lms-canvas-card-banner p-3 d-flex flex-column justify-content-between" style="@bannerStyle">
+                                        <div class="d-flex justify-content-between align-items-center">
+                                            <span class="badge rounded-pill" style="background: rgba(255,255,255,0.2); color: #fff;">
+                                                Started @course.StartDate.ToString("MMM dd, yyyy")
+                                            </span>
+                                            <i class="bi bi-arrow-up-right-circle-fill text-white fs-5 opacity-75"></i>
+                                        </div>
+                                        <h5 class="fw-bold text-white mb-0 mt-3 text-truncate">@course.Name</h5>
+                                    </div>
+                                    <div class="card-body d-flex flex-column justify-content-between">
+                                        <p class="text-muted small mb-3" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
+                                            @(string.IsNullOrWhiteSpace(course.Description) ? "Open course to view modules, learning materials, and assignments." : course.Description)
+                                        </p>
+                                        <div class="d-flex justify-content-between align-items-center pt-2 border-top small">
+                                            <span class="text-muted">
+                                                <i class="bi bi-layers me-1"></i>@course.ModuleCount modules
+                                                <span class="mx-2">·</span>
+                                                <i class="bi bi-people me-1"></i>@course.StudentCount students
+                                            </span>
+                                            <span class="fw-bold" style="color: var(--lms-tertiary-hover);">
+                                                Open <i class="bi bi-chevron-right"></i>
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </a>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="col-lg-4">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-calendar2-week me-2"></i>To-Do &amp; Deadlines</span>
+                        <span class="badge rounded-pill" style="background: var(--lms-tertiary-soft); color: var(--lms-tertiary-hover);">
+                            @upcomingDeadlines.Count
+                        </span>
+                    </div>
+                    <div class="card-body p-0">
+                        @if (!upcomingDeadlines.Any())
+                        {
+                            <p class="text-muted p-4 mb-0 small text-center">No upcoming deadlines across your courses.</p>
+                        }
+                        else
+                        {
+                            <div class="list-group list-group-flush">
+                                @foreach (var act in upcomingDeadlines.Take(6))
+                                {
+                                    var isUrgent = (act.EndTime - DateTime.Now).TotalHours <= 48;
+                                    <a href="@($"/activities/{act.Id}/details")"
+                                       class="list-group-item list-group-item-action py-3 px-3">
+                                        <div class="d-flex justify-content-between align-items-start gap-2">
+                                            <div>
+                                                <div class="fw-semibold small" style="color: var(--lms-secondary);">@act.Name</div>
+                                                <div class="text-muted" style="font-size: 0.75rem;">@act.ModuleName · @act.ActivityTypeName</div>
+                                            </div>
+                                            <span class="badge @(isUrgent ? "bg-danger" : "")"
+                                                  style="@(isUrgent ? "" : "background: var(--lms-secondary-soft); color: var(--lms-secondary);")">
+                                                @act.EndTime.ToString("MMM dd")
+                                            </span>
+                                        </div>
+                                    </a>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<style>
+    .lms-canvas-course-card {
+        transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .lms-canvas-course-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 14px 30px rgba(15, 61, 62, 0.14);
+    }
+
+    .lms-canvas-card-banner {
+        min-height: 112px;
+        border-bottom: 4px solid var(--lms-tertiary);
+    }
+</style>
+
+@code {
+    private static readonly string[] BannerGradients =
+    [
+        "background: linear-gradient(135deg, #092728 0%, #0F3D3E 100%);",
+        "background: linear-gradient(135deg, #0F3D3E 0%, #165254 100%);",
+        "background: linear-gradient(135deg, #164E4F 0%, #1F6B6D 100%);"
+    ];
+
+    private List<CourseDto> courses = [];
+    private List<ActivityDto> upcomingDeadlines = [];
+    private bool isLoading = true;
+    private string? loadError;
+    private DateTime lastLoadedUtc;
+
+    private static readonly HashSet<string> RefreshCategories =
+        new(StringComparer.OrdinalIgnoreCase) { "Enrollment", "Course", "Module", "Activity" };
+
+    protected override async Task OnInitializedAsync()
+    {
+        NotificationClient.OnNotificationReceived += HandleLiveNotification;
+        await LoadDashboardAsync();
+    }
+
+    // Keep the dashboard in sync when a teacher/admin enrolls, removes or edits courses for this student.
+    private void HandleLiveNotification(LMS.Shared.DTOs.Notification.LiveNotificationDto dto)
+    {
+        if (!RefreshCategories.Contains(dto.Category) || dto.CreatedAtUtc <= lastLoadedUtc)
+            return;
+
+        _ = InvokeAsync(async () =>
+        {
+            await LoadDashboardAsync();
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose() => NotificationClient.OnNotificationReceived -= HandleLiveNotification;
+
+    private async Task LoadDashboardAsync()
+    {
+        isLoading = true;
+        loadError = null;
+        lastLoadedUtc = DateTime.UtcNow;
+
+        try
+        {
+            courses = await CourseService.GetMyCoursesAsync();
+
+            var moduleTasks = courses.Select(c => ModuleService.GetAllModulesAsync(1, 50, c.Id));
+            var moduleResults = await Task.WhenAll(moduleTasks);
+            var moduleIds = moduleResults
+                .Where(r => r is not null)
+                .SelectMany(r => r!.Items)
+                .Select(m => m.Id)
+                .Distinct()
+                .ToList();
+
+            var activityTasks = moduleIds.Select(id => ActivityService.GetAllActivitiesAsync(1, 50, id));
+            var activityResults = await Task.WhenAll(activityTasks);
+            var now = DateTime.Now;
+
+            upcomingDeadlines = activityResults
+                .Where(r => r is not null)
+                .SelectMany(r => r!.Items)
+                .Where(a => a.EndTime >= now)
+                .OrderBy(a => a.EndTime)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Failed to load your courses. {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

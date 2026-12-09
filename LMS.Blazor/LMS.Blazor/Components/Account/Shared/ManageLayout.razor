@@ -1,0 +1,63 @@
+﻿@inherits LayoutComponentBase
+@layout LMS.Blazor.Client.Layout.MainLayout
+@using System.Security.Claims
+
+<div class="lms-manage">
+    <div class="lms-hero lms-manage-hero d-flex flex-wrap align-items-center gap-3">
+        <div class="lms-manage-avatar" aria-hidden="true">@Initials</div>
+        <div class="flex-grow-1">
+            <span class="lms-role-badge mb-2"><i class="bi bi-person-gear"></i> Account settings</span>
+            <h2 class="fw-bold mb-1">@DisplayName</h2>
+            <div class="lms-hero-subtitle small d-flex flex-wrap gap-3">
+                @if (!string.IsNullOrEmpty(Email))
+                {
+                    <span><i class="bi bi-envelope me-1"></i>@Email</span>
+                }
+                @foreach (var role in Roles)
+                {
+                    <span><i class="bi bi-shield-check me-1"></i>@role</span>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-3">
+            <div class="lms-manage-nav">
+                <ManageNavMenu />
+            </div>
+        </div>
+        <div class="col-lg-9">
+            <div class="lms-manage-card">
+                @Body
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+
+    private ClaimsPrincipal user = new();
+
+    private string DisplayName => user.Identity?.Name ?? "My account";
+    private string? Email => user.FindFirstValue(ClaimTypes.Email);
+    private IEnumerable<string> Roles => user.FindAll(ClaimTypes.Role).Select(c => c.Value);
+
+    private string Initials
+    {
+        get
+        {
+            var source = DisplayName.Split('@')[0];
+            var parts = source.Split(['.', '_', '-', ' '], StringSplitOptions.RemoveEmptyEntries);
+            var letters = parts.Length >= 2 ? $"{parts[0][0]}{parts[1][0]}" : source[..Math.Min(2, source.Length)];
+            return letters.ToUpperInvariant();
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (AuthState is not null)
+            user = (await AuthState).User;
+    }
+}

@@ -1,0 +1,103 @@
+﻿@page "/Account/ResendEmailConfirmation"
+
+@using System.ComponentModel.DataAnnotations
+@using System.Text
+@using System.Text.Encodings.Web
+@using LMS.Blazor.Services
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.AspNetCore.WebUtilities
+@using LMS.Blazor.Data
+
+@inject UserManager<ApplicationUser> UserManager
+@inject IEmailSender<ApplicationUser> EmailSender
+@inject NavigationManager NavigationManager
+@inject DevEmailPreviewStore PreviewStore
+@inject IWebHostEnvironment Env
+
+<PageTitle>Resend email confirmation</PageTitle>
+
+<div class="lms-auth-wrapper">
+    <div class="container" style="max-width: 540px;">
+        <div class="lms-auth-card p-4 p-md-5">
+            <span class="lms-role-badge mb-3"><i class="bi bi-envelope-paper-fill"></i> Email Confirmation</span>
+            <h3 class="fw-bold mb-1" style="color: var(--lms-secondary);">Resend confirmation link</h3>
+            <p class="text-muted small mb-4">Enter your email and we'll send you a new confirmation link.</p>
+
+            @if (sent)
+            {
+                <div class="alert alert-success small mb-4" role="status">
+                    If an unconfirmed account exists for that email, a new confirmation link has been sent.
+                </div>
+
+                @if (devLink is not null)
+                {
+                    <div class="alert alert-warning small mb-4">
+                        <strong>Development Email Preview (no SMTP configured):</strong><br />
+                        <a href="@devLink" class="fw-semibold">Click here to confirm your account</a>
+                    </div>
+                }
+            }
+
+            <EditForm Model="Input" FormName="resend-email-confirmation" OnValidSubmit="OnValidSubmitAsync" method="post">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" role="alert" />
+
+                <div class="form-floating mb-4">
+                    <InputText @bind-Value="Input.Email" id="Input.Email" class="form-control" autocomplete="username" placeholder="name@example.com" />
+                    <label for="Input.Email">Email</label>
+                    <ValidationMessage For="() => Input.Email" class="text-danger" />
+                </div>
+
+                <button type="submit" class="w-100 btn btn-primary btn-lg">Resend confirmation</button>
+
+                <hr class="my-4" />
+
+                <div class="text-center small">
+                    <a href="/Account/Login" class="fw-semibold">Back to sign in</a>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    private bool sent;
+    private string? devLink;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        Input ??= new();
+    }
+
+    private async Task OnValidSubmitAsync()
+    {
+        sent = true;
+
+        var user = await UserManager.FindByEmailAsync(Input.Email);
+        // Same response whether or not the account exists / is already confirmed.
+        if (user is null || user.EmailConfirmed)
+            return;
+
+        var userId = await UserManager.GetUserIdAsync(user);
+        var code = await UserManager.GenerateEmailConfirmationTokenAsync(user);
+        code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code));
+        var callbackUrl = NavigationManager.GetUriWithQueryParameters(
+            NavigationManager.ToAbsoluteUri("Account/ConfirmEmail").AbsoluteUri,
+            new Dictionary<string, object?> { ["userId"] = userId, ["code"] = code });
+
+        await EmailSender.SendConfirmationLinkAsync(user, Input.Email, HtmlEncoder.Default.Encode(callbackUrl));
+
+        if (Env.IsDevelopment() && EmailSender is AppEmailSender { IsSmtpConfigured: false })
+            devLink = PreviewStore.GetLink(DevEmailPreviewStore.Confirmation, Input.Email);
+    }
+
+    private sealed class InputModel
+    {
+        [Required]
+        [EmailAddress]
+        public string Email { get; set; } = "";
+    }
+}

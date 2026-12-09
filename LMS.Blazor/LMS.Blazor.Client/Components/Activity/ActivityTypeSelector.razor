@@ -1,0 +1,247 @@
+﻿@using LMS.Shared.DTOs.ActivityType
+@inject IActivityTypeService ActivityTypeService
+
+@* Activity type picker with inline add / rename / remove.
+   Everything happens inside the activity dialog, so there is no second modal stacked on top. *@
+
+<div>
+    <label class="form-label fw-medium" style="font-size:0.85rem;">Activity Type</label>
+    <div class="input-group">
+        <select class="form-select"
+                value="@SelectedActivityTypeId"
+                @onchange="OnSelectChanged"
+                disabled="@(mode != EditorMode.None)">
+            <option value="0">Select activity type</option>
+            @foreach (var type in ActivityTypes.OrderBy(t => t.Name))
+            {
+                <option value="@type.Id">@type.Name</option>
+            }
+        </select>
+        @if (CanManageTypes)
+        {
+            <button type="button" class="btn btn-outline-secondary" title="Add a new type"
+                    disabled="@(mode != EditorMode.None)" @onclick="StartAdd">
+                <i class="bi bi-plus-lg"></i>
+            </button>
+            <button type="button" class="btn btn-outline-secondary" title="Rename the selected type"
+                    disabled="@(mode != EditorMode.None || Selected is null)" @onclick="StartEdit">
+                <i class="bi bi-pencil"></i>
+            </button>
+            <button type="button" class="btn btn-outline-danger" title="Remove the selected type"
+                    disabled="@(mode != EditorMode.None || Selected is null)" @onclick="StartDelete">
+                <i class="bi bi-trash"></i>
+            </button>
+        }
+    </div>
+
+    @if (Selected is not null && mode == EditorMode.None && !string.IsNullOrWhiteSpace(Selected.Description))
+    {
+        <div class="form-text">@Selected.Description</div>
+    }
+
+    @if (!string.IsNullOrEmpty(error))
+    {
+        <div class="alert alert-danger py-2 px-3 mt-2 mb-0 small">@error</div>
+    }
+    @if (!string.IsNullOrEmpty(info))
+    {
+        <div class="alert alert-success py-2 px-3 mt-2 mb-0 small">@info</div>
+    }
+
+    @if (mode is EditorMode.Add or EditorMode.Edit)
+    {
+        <div class="border rounded-3 p-3 mt-2" style="background: var(--lms-secondary-soft, #f8fafc);">
+            <div class="fw-semibold small mb-2">@(mode == EditorMode.Add ? "New activity type" : $"Rename \"{Selected?.Name}\"")</div>
+            <input class="form-control form-control-sm mb-2" placeholder="Name, e.g. Quiz, Workshop, Exam"
+                   @bind="draftName" @bind:event="oninput" />
+            <textarea class="form-control form-control-sm mb-2" rows="2" placeholder="Short description"
+                      @bind="draftDescription" @bind:event="oninput"></textarea>
+            <div class="d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="Cancel" disabled="@busy">Cancel</button>
+                <button type="button" class="btn btn-sm btn-primary" @onclick="SaveAsync" disabled="@(busy || string.IsNullOrWhiteSpace(draftName))">
+                    @(busy ? "Saving..." : mode == EditorMode.Add ? "Add type" : "Save")
+                </button>
+            </div>
+        </div>
+    }
+    else if (mode == EditorMode.Delete && Selected is not null)
+    {
+        <div class="border border-danger-subtle rounded-3 p-3 mt-2 bg-danger-subtle bg-opacity-25">
+            <div class="small mb-2">
+                Remove the type <strong>@Selected.Name</strong>? Types that are still used by activities can't be removed.
+            </div>
+            <div class="d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="Cancel" disabled="@busy">Cancel</button>
+                <button type="button" class="btn btn-sm btn-danger" @onclick="DeleteAsync" disabled="@busy">
+                    @(busy ? "Removing..." : "Remove type")
+                </button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int SelectedActivityTypeId { get; set; }
+    [Parameter] public EventCallback<int> SelectedActivityTypeIdChanged { get; set; }
+
+    [Parameter] public List<ActivityTypeDto> ActivityTypes { get; set; } = [];
+    [Parameter] public EventCallback<List<ActivityTypeDto>> ActivityTypesChanged { get; set; }
+
+    /// <summary>Show the add / rename / remove buttons (teachers and admins).</summary>
+    [Parameter] public bool CanManageTypes { get; set; } = true;
+
+    private enum EditorMode { None, Add, Edit, Delete }
+    private EditorMode mode;
+    private string draftName = string.Empty;
+    private string draftDescription = string.Empty;
+    private string? error;
+    private string? info;
+    private bool busy;
+
+    private ActivityTypeDto? Selected => ActivityTypes.FirstOrDefault(t => t.Id == SelectedActivityTypeId);
+
+    private async Task OnSelectChanged(ChangeEventArgs e)
+    {
+        info = null;
+        error = null;
+        if (int.TryParse(e.Value?.ToString(), out var id))
+            await SetSelectedAsync(id);
+    }
+
+    private async Task SetSelectedAsync(int id)
+    {
+        SelectedActivityTypeId = id;
+        await SelectedActivityTypeIdChanged.InvokeAsync(id);
+    }
+
+    private void StartAdd()
+    {
+        ResetMessages();
+        draftName = string.Empty;
+        draftDescription = string.Empty;
+        mode = EditorMode.Add;
+    }
+
+    private void StartEdit()
+    {
+        if (Selected is null) return;
+        ResetMessages();
+        draftName = Selected.Name;
+        draftDescription = Selected.Description;
+        mode = EditorMode.Edit;
+    }
+
+    private void StartDelete()
+    {
+        if (Selected is null) return;
+        ResetMessages();
+        mode = EditorMode.Delete;
+    }
+
+    private void Cancel()
+    {
+        ResetMessages();
+        mode = EditorMode.None;
+    }
+
+    private void ResetMessages()
+    {
+        error = null;
+        info = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        var name = draftName.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            error = "Please enter a name.";
+            return;
+        }
+
+        if (ActivityTypes.Any(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
+                                   && (mode == EditorMode.Add || t.Id != SelectedActivityTypeId)))
+        {
+            error = $"A type called \"{name}\" already exists.";
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            var description = string.IsNullOrWhiteSpace(draftDescription) ? name : draftDescription.Trim();
+
+            if (mode == EditorMode.Add)
+            {
+                var created = await ActivityTypeService.CreateActivityTypeAsync(new CreateActivityTypeDto
+                {
+                    Name = name,
+                    Description = description
+                });
+                if (created is null)
+                {
+                    error = "The activity type could not be created.";
+                    return;
+                }
+
+                await ReloadTypesAsync();
+                await SetSelectedAsync(created.Id);
+                info = $"Type \"{created.Name}\" added and selected.";
+            }
+            else if (Selected is not null)
+            {
+                await ActivityTypeService.UpdateActivityTypeAsync(Selected.Id, new UpdateActivityTypeDto
+                {
+                    Name = name,
+                    Description = description
+                });
+                await ReloadTypesAsync();
+                info = $"Type renamed to \"{name}\".";
+            }
+
+            mode = EditorMode.None;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (Selected is null) return;
+
+        var removed = Selected;
+        busy = true;
+        error = null;
+        try
+        {
+            await ActivityTypeService.DeleteActivityTypeAsync(removed.Id);
+            await ReloadTypesAsync();
+            await SetSelectedAsync(0);
+            info = $"Type \"{removed.Name}\" removed.";
+            mode = EditorMode.None;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            mode = EditorMode.None;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ReloadTypesAsync()
+    {
+        var types = await ActivityTypeService.GetAllActivityTypesAsync();
+        ActivityTypes = types?.ToList() ?? [];
+        await ActivityTypesChanged.InvokeAsync(ActivityTypes);
+    }
+}

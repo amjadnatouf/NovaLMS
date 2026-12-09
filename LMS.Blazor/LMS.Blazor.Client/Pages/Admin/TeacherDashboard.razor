@@ -1,0 +1,211 @@
+@page "/teacher"
+@attribute [Authorize(Roles = "Teacher")]
+@using LMS.Shared.DTOs.Course
+@inject ICourseService CourseService
+@inject IModuleService ModuleService
+@inject IActivityService ActivityService
+@inject IUserService UserService
+
+<PageTitle>Teacher Workspace</PageTitle>
+
+<div class="lms-hero d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div>
+        <div class="lms-hero-accent-bar"></div>
+        <span class="lms-role-badge mb-2"><i class="bi bi-easel2-fill"></i> Teacher Workspace</span>
+        <h2 class="fw-bold mb-1">Teaching &amp; Enrollment Hub</h2>
+        <p class="lms-hero-subtitle small">
+            Deliver courses, organize modules and activities, and enroll students into your courses.
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-lms-tertiary" href="/teacher/students">
+            <i class="bi bi-person-plus-fill me-1"></i> Add Student to Course
+        </a>
+        <a class="btn btn-outline-light" href="/admin/modules">
+            <i class="bi bi-layers-fill me-1"></i> Modules
+        </a>
+    </div>
+</div>
+
+@if (isLoading)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border" style="color: var(--lms-tertiary);" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+        <p class="mt-2 text-muted">Loading workspace…</p>
+    </div>
+}
+else if (!string.IsNullOrEmpty(loadError))
+{
+    <div class="alert alert-danger">
+        <p class="mb-2">@loadError</p>
+        <button type="button" class="btn btn-outline-danger btn-sm" @onclick="LoadAsync">Retry</button>
+    </div>
+}
+else
+{
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3">
+            <div class="lms-stat-card">
+                <div class="lms-stat-icon lms-stat-icon-secondary">
+                    <i class="bi bi-journal-bookmark-fill"></i>
+                </div>
+                <div>
+                    <div class="lms-stat-value">@courseTotal</div>
+                    <div class="lms-stat-label">My Courses</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="lms-stat-card">
+                <div class="lms-stat-icon lms-stat-icon-secondary">
+                    <i class="bi bi-layers-fill"></i>
+                </div>
+                <div>
+                    <div class="lms-stat-value">@moduleTotal</div>
+                    <div class="lms-stat-label">Modules in My Courses</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="lms-stat-card">
+                <div class="lms-stat-icon lms-stat-icon-tertiary">
+                    <i class="bi bi-people-fill"></i>
+                </div>
+                <div>
+                    <div class="lms-stat-value">@studentTotal</div>
+                    <div class="lms-stat-label">My Students</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="lms-stat-card">
+                <div class="lms-stat-icon lms-stat-icon-tertiary">
+                    <i class="bi bi-person-exclamation"></i>
+                </div>
+                <div>
+                    <div class="lms-stat-value">@unenrolledTotal</div>
+                    <div class="lms-stat-label">Unenrolled Students</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span><i class="bi bi-compass me-2"></i>Quick Actions</span>
+            <span class="lms-role-badge-soft">Student Enrollment &amp; Content</span>
+        </div>
+        <div class="card-body">
+            <div class="d-flex flex-wrap gap-2">
+                <a class="lms-quick-action lms-quick-action-accent" href="/teacher/students">
+                    <i class="bi bi-person-plus-fill"></i> Add Student to Course
+                </a>
+                <a class="lms-quick-action" href="/admin/courses">
+                    <i class="bi bi-book-half"></i> View Courses
+                </a>
+                <a class="lms-quick-action" href="/admin/modules">
+                    <i class="bi bi-layers"></i> Manage Modules
+                </a>
+                <a class="lms-quick-action" href="/admin/documents">
+                    <i class="bi bi-file-earmark-arrow-up"></i> Course Documents
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span><i class="bi bi-journal-bookmark me-2"></i>Courses I Am Responsible For</span>
+            <a class="btn btn-sm btn-primary" href="/admin/courses">All courses</a>
+        </div>
+        <div class="card-body p-0">
+            @if (!recentCourses.Any())
+            {
+                <p class="text-muted p-4 mb-0">You are not responsible for any course yet. Ask an administrator to assign you to a course.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 align-middle">
+                        <thead>
+                            <tr>
+                                <th>Course</th>
+                                <th class="d-none d-md-table-cell">Start</th>
+                                <th class="text-end">Modules</th>
+                                <th class="text-end">Students</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var c in recentCourses)
+                            {
+                                <tr>
+                                    <td>
+                                        <div class="fw-semibold">@c.Name</div>
+                                        <div class="text-muted small text-truncate" style="max-width: 280px;">@c.Description</div>
+                                    </td>
+                                    <td class="d-none d-md-table-cell text-muted small">@c.StartDate.ToString("yyyy-MM-dd")</td>
+                                    <td class="text-end">@c.ModuleCount</td>
+                                    <td class="text-end">@c.StudentCount</td>
+                                    <td class="text-end text-nowrap">
+                                        <a class="btn btn-sm btn-outline-primary me-1" href="@($"/admin/courses/{c.Id}")">Modules</a>
+                                        <a class="btn btn-sm btn-primary" href="@($"/admin/courses/{c.Id}/details")">Enroll &amp; Details</a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private bool isLoading = true;
+    private string? loadError;
+    private int courseTotal;
+    private int moduleTotal;
+    private int studentTotal;
+    private int unenrolledTotal;
+    private List<CourseDto> recentCourses = [];
+
+    protected override async Task OnInitializedAsync()
+        => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        isLoading = true;
+        loadError = null;
+        StateHasChanged();
+
+        try
+        {
+            var coursesTask = CourseService.GetAllCoursesAsync(1, 200);
+            var unenrolledTask = UserService.GetUsersWithoutCourseAsync(1, 1);
+
+            await Task.WhenAll(coursesTask, unenrolledTask);
+
+            // Courses this teacher is responsible for (assigned by an admin or created by the teacher).
+            recentCourses = ((await coursesTask)?.Items ?? [])
+                .Where(c => c.CurrentUserHasAccess)
+                .OrderBy(c => c.StartDate)
+                .ToList();
+
+            courseTotal = recentCourses.Count;
+            moduleTotal = recentCourses.Sum(c => c.ModuleCount);
+            studentTotal = recentCourses.Sum(c => c.StudentCount);
+            unenrolledTotal = (await unenrolledTask)?.TotalCount ?? 0;
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Failed to load dashboard. {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

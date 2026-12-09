@@ -1,0 +1,142 @@
+@page "/student/courses"
+@attribute [Authorize(Roles = "Student")]
+@implements IDisposable
+@using LMS.Shared.DTOs.Course
+@inject ICourseService CourseService
+@inject LiveNotificationClient NotificationClient
+
+<PageTitle>My Courses — Nova</PageTitle>
+
+<div class="container-fluid px-0">
+    <div class="lms-hero d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <div class="lms-hero-accent-bar"></div>
+            <span class="lms-role-badge mb-2"><i class="bi bi-mortarboard-fill"></i> All Courses</span>
+            <h2 class="fw-bold mb-1">My Courses</h2>
+            <p class="lms-hero-subtitle small">
+                Every course you are enrolled in. Open a course to see its modules, assignments, files and people.
+            </p>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border" style="color: var(--lms-tertiary);" role="status"></div>
+            <p class="mt-2 text-muted">Loading your courses…</p>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(loadError))
+    {
+        <div class="alert alert-danger">
+            <p class="mb-2">@loadError</p>
+            <button class="btn btn-outline-danger btn-sm" @onclick="LoadAsync">Retry</button>
+        </div>
+    }
+    else if (!courses.Any())
+    {
+        <div class="card text-center py-5 px-4" style="border-radius: 1rem;">
+            <i class="bi bi-journal-x fs-1 mb-2" style="color: var(--lms-secondary);"></i>
+            <h5 class="fw-bold" style="color: var(--lms-secondary);">You are not enrolled in any course yet</h5>
+            <p class="text-muted mb-3">
+                A teacher or administrator will add you to your courses. You'll get a notification as soon as that happens.
+            </p>
+            <div>
+                <a href="/student/overview" class="btn btn-outline-primary">Go to Dashboard</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card" style="border-radius: 1rem; overflow: hidden;">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 6px;" class="p-0"></th>
+                            <th>Course</th>
+                            <th class="d-none d-md-table-cell">Start date</th>
+                            <th class="d-none d-sm-table-cell text-end">Modules</th>
+                            <th class="d-none d-sm-table-cell text-end">Classmates</th>
+                            <th class="text-end">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (var i = 0; i < courses.Count; i++)
+                        {
+                            var course = courses[i];
+                            var started = course.StartDate.Date <= DateTime.Today;
+                            <tr style="cursor: pointer;" @onclick="@(() => Nav.NavigateTo($"/courses/{course.Id}"))">
+                                <td class="p-0" style="background: @Colors[i % Colors.Length];"></td>
+                                <td>
+                                    <a href="@($"/courses/{course.Id}")" class="fw-semibold text-decoration-none" style="color: var(--lms-secondary);">
+                                        @course.Name
+                                    </a>
+                                    <div class="text-muted small text-truncate" style="max-width: 420px;">@course.Description</div>
+                                </td>
+                                <td class="d-none d-md-table-cell text-muted small">@course.StartDate.ToString("MMM dd, yyyy")</td>
+                                <td class="d-none d-sm-table-cell text-end">@course.ModuleCount</td>
+                                <td class="d-none d-sm-table-cell text-end">@Math.Max(0, course.StudentCount - 1)</td>
+                                <td class="text-end">
+                                    <span class="badge rounded-pill px-3 py-2"
+                                          style="@(started ? "background: var(--lms-tertiary-soft); color: var(--lms-tertiary-hover);" : "background: var(--lms-secondary-soft); color: var(--lms-secondary);")">
+                                        @(started ? "In progress" : "Upcoming")
+                                    </span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    private static readonly string[] Colors = ["#0F3D3E", "#F59E0B", "#1F6B6D", "#B45309", "#165254"];
+
+    private List<CourseDto> courses = [];
+    private bool isLoading = true;
+    private string? loadError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        NotificationClient.OnNotificationReceived += HandleLiveNotification;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        isLoading = true;
+        loadError = null;
+        try
+        {
+            courses = (await CourseService.GetMyCoursesAsync()).OrderBy(c => c.StartDate).ToList();
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Failed to load your courses. {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    // Enrolled / removed by a teacher → refresh the list live.
+    private void HandleLiveNotification(LMS.Shared.DTOs.Notification.LiveNotificationDto dto)
+    {
+        if (!string.Equals(dto.Category, "Enrollment", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        _ = InvokeAsync(async () =>
+        {
+            await LoadAsync();
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose() => NotificationClient.OnNotificationReceived -= HandleLiveNotification;
+}

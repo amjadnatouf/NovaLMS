@@ -1,0 +1,753 @@
+@page "/admin/courses/{CourseId:int}/details"
+@page "/courses/{CourseId:int}/details"
+@attribute [Authorize(Roles = "Teacher,Admin")]
+@using Domain.Models.Entities
+@using LMS.Shared.DTOs.Activity
+@using LMS.Shared.DTOs.Course
+@using LMS.Shared.DTOs.Module
+@using LMS.Shared.DTOs.User
+@using LMS.Shared.DTOs.Document
+@using LMS.Shared.DTOs.ActivityType
+@inject ICourseService CourseService
+@inject NavigationManager Navigation
+@inject IModuleService ModuleService
+@inject IActivityService ActivityService
+@inject IDocumentService DocumentService
+@inject IUserService UserService
+@inject IActivityTypeService ActivityTypeService
+@using LMS.Blazor.Client.Uploads
+@using LMS.Blazor.Client.Components.Document
+@using LMS.Blazor.Client.Components
+
+<PageTitle>Course Details</PageTitle>
+
+<div class="container-fluid py-4">
+
+    @* ---- Header ---- *@
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <h2 class="mb-0">Course Details</h2>
+        <div>
+            <button class="btn btn-outline-primary" title="Modules"
+                    @onclick="() => GoToModules(CourseId)">
+                <i class="bi bi-eye"></i>
+                <span class="d-none d-md-inline ms-1">Modules</span>
+            </button>
+            <button class="btn btn-outline-secondary" title="Back to Courses" @onclick="GoBack">
+                <i class="bi bi-arrow-left"></i>
+                <span class="d-none d-md-inline ms-1">Back to Courses</span>
+            </button>
+        </div>
+    </div>
+
+    @* ---- Feedback ---- *@
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success alert-dismissible">
+            @successMessage
+            <button type="button" class="btn-close" @onclick="() => successMessage = null"></button>
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="mt-2 text-muted">Loading course details...</p>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger">
+            <p>@errorMessage</p>
+            <button class="btn btn-outline-danger btn-sm" @onclick="LoadCourseAsync">Retry</button>
+        </div>
+    }
+    else if (course is null)
+    {
+        <div class="alert alert-warning">Course not found.</div>
+    }
+    else
+    {
+        @* ---- Course Info ---- *@
+        <div class="card mb-4">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h5 class="mb-0">@course.Name</h5>
+                <div class="d-flex gap-2 flex-wrap">
+                    <span class="badge bg-primary">@modules.Count Modules</span>
+                    <span class="badge bg-success">@students.Count Students</span>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <p class="text-muted mb-1 small">Description</p>
+                        <p>@course.Description</p>
+                    </div>
+                    <div class="col-md-3">
+                        <p class="text-muted mb-1 small">Start Date</p>
+                        <p>@course.StartDate.ToString("yyyy-MM-dd")</p>
+                    </div>
+                    <div class="col-md-3">
+                        <p class="text-muted mb-1 small">Teachers</p>
+                        <p>
+                            @(
+                                course.TeacherIds.Any()
+                                ? string.Join(", ",
+                                    Teachers
+                                        .Where(t => course.TeacherIds.Contains(t.Id))
+                                        .Select(t => !string.IsNullOrEmpty(t.Name) ? t.Name : t.Email)
+                                )
+                                : "None assigned"
+                            )
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @* ==============================
+           RESPONSIBLE TEACHERS SECTION (Admin manages)
+           ============================== *@
+        <div class="card mb-4">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h6 class="mb-0"><i class="bi bi-person-video3 me-2"></i>Responsible Teachers</h6>
+                @if (isAdmin)
+                {
+                    <div class="d-flex gap-2 align-items-center">
+                        <select class="form-select form-select-sm" style="min-width: 220px;" @bind="selectedTeacherId">
+                            <option value="">-- add a teacher --</option>
+                            @foreach (var t in Teachers.Where(t => !course.TeacherIds.Contains(t.Id)))
+                            {
+                                <option value="@t.Id">@t.Name</option>
+                            }
+                        </select>
+                        <button class="btn btn-sm btn-primary text-nowrap" disabled="@string.IsNullOrEmpty(selectedTeacherId)"
+                                @onclick="AddTeacherAsync">
+                            <i class="bi bi-person-plus"></i><span class="d-none d-md-inline ms-1">Assign</span>
+                        </button>
+                    </div>
+                }
+            </div>
+            <div class="card-body">
+                @if (!string.IsNullOrEmpty(teacherError))
+                {
+                    <p class="text-danger small mb-2">@teacherError</p>
+                }
+                @{ var assigned = Teachers.Where(t => course.TeacherIds.Contains(t.Id)).ToList(); }
+                @if (!assigned.Any())
+                {
+                    <p class="text-muted mb-0 small">
+                        No teacher is responsible for this course yet.
+                        @(isAdmin ? "Assign one or more teachers above." : "An administrator can assign teachers.")
+                    </p>
+                }
+                else
+                {
+                    <div class="d-flex flex-wrap gap-2">
+                        @foreach (var t in assigned)
+                        {
+                            <span class="badge rounded-pill d-inline-flex align-items-center gap-2 px-3 py-2"
+                                  style="background: var(--lms-secondary-soft); color: var(--lms-secondary); font-size: 0.85rem;">
+                                <i class="bi bi-person-badge"></i> @t.Name
+                                @if (isAdmin)
+                                {
+                                    <button type="button" class="btn btn-link p-0 text-danger" title="Remove teacher from course"
+                                            @onclick="() => RemoveTeacherAsync(t.Id)">
+                                        <i class="bi bi-x-circle-fill"></i>
+                                    </button>
+                                }
+                            </span>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        @* ==============================
+           STUDENTS SECTION
+           ============================== *@
+        <div class="card mb-4">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h6 class="mb-0"><i class="bi bi-people me-2"></i>Students</h6>
+                @if (canManage)
+                {
+                    <button class="btn btn-sm btn-primary" title="Enroll Student" @onclick="() => showEnrollStudent = !showEnrollStudent">
+                        <i class="bi bi-person-plus"></i>
+                        <span class="d-none d-md-inline ms-1">Enroll Student</span>
+                    </button>
+                }
+                else
+                {
+                    <span class="small text-muted"><i class="bi bi-lock me-1"></i>Only responsible teachers can enroll students</span>
+                }
+            </div>
+
+            @* ---- Enroll Panel ---- *@
+            @if (showEnrollStudent)
+            {
+                <div class="card-body border-bottom bg-light">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-12 col-md-6">
+                            <label class="form-label small fw-semibold">Select Student</label>
+                            <select class="form-select form-select-sm" @bind="selectedStudentId">
+                                <option value="">-- pick a student --</option>
+                                @foreach (var s in availableStudents.Where(s => !students.Any(e => e.Id == s.Id)))
+                                {
+                                    <option value="@s.Id">@s.Name (@s.Email)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-12 col-md-auto d-flex gap-1">
+                            <button class="btn btn-sm btn-success" @onclick="EnrollStudentAsync">Enroll</button>
+                            <button class="btn btn-sm btn-secondary" @onclick="() => showEnrollStudent = false">✕</button>
+                        </div>
+                    </div>
+                    @if (!string.IsNullOrEmpty(studentError))
+                    {
+                        <p class="text-danger small mt-1 mb-0">@studentError</p>
+                    }
+                </div>
+            }
+
+            <div class="card-body p-0">
+                @if (!students.Any())
+                {
+                    <p class="text-muted p-3 mb-0">No students enrolled yet.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Username</th>
+                                    <th class="d-none d-sm-table-cell">Email</th>
+                                    <th style="width:48px;"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var student in students)
+                                {
+                                    <tr>
+                                        <td class="text-truncate" style="max-width:150px;">@student.Name</td>
+                                        <td class="d-none d-sm-table-cell text-truncate" style="max-width:200px;">@student.Email</td>
+                                        <td class="text-end text-nowrap">
+                                            @if (canManage)
+                                            {
+                                                <button class="btn btn-sm btn-outline-danger"
+                                                        title="Remove Student"
+                                                        @onclick="() => RemoveStudentAsync(student.Id)">
+                                                    <i class="bi bi-person-dash"></i>
+                                                </button>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+
+        @* ==============================
+           DOCUMENTS SECTION
+           ============================== *@
+        <div class="card mb-4">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h6 class="mb-0"><i class="bi bi-file-earmark me-2"></i>Documents</h6>
+                <button class="btn btn-sm btn-primary" title="Upload Document" @onclick="() => showUploadDocument = !showUploadDocument">
+                    <i class="bi bi-upload"></i>
+                    <span class="d-none d-md-inline ms-1">Upload Document</span>
+                </button>
+            </div>
+
+            @* ---- Upload Panel ---- *@
+            @if (showUploadDocument)
+            {
+                <div class="card-body border-bottom bg-light">
+                    <UploadDocumentField 
+                        Label="Select Document"
+                        @bind-Value="documentUpload"
+                        HandleSubmit="SaveDocumentAsync" />
+                </div>
+            }
+
+            <div class="card-body p-0">
+                @if (!documents.Any())
+                {
+                    <p class="text-muted p-3 mb-0">No documents attached to this course yet.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0">
+                             <thead class="table-light">
+                                <tr>
+                                    <th style="width:100%"></th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var doc in documents)
+                                {
+                                    <tr>
+                                        <td class="align-middle" colspan="4">
+                                            <DocumentWithDownload Document="doc" ShowDeleteButton="false" />
+                                        </td>
+                                        <td class="align-middle text-end pe-3">
+                                            <button class="btn btn-sm btn-outline-danger"
+                                                    title="Remove"
+                                                    @onclick="() => HandleDeleteDocument(doc)">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@* ---- Delete Document modal ---- *@
+@if (showDeleteDocumentConfirm && documentToDelete is not null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background:rgba(0,0,0,0.5)">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Confirm Delete</h5>
+                </div>
+                <div class="modal-body">
+                    Are you sure you want to remove <strong>@documentToDelete.DisplayName</strong>?
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" @onclick="() => showDeleteDocumentConfirm = false">Cancel</button>
+                    <button class="btn btn-danger" @onclick="ConfirmDeleteDocumentAsync">Delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int CourseId { get; set; }
+
+    // ---- API state ----
+    private CourseDto? course;
+    private bool isLoading;
+    private string? errorMessage;
+    private string? successMessage;
+
+    // ---- Module state ----
+    private List<ModuleDto> modules = [];
+    private List<StudentBasicDto> students = [];
+    private string? moduleError;
+    private int? expandedModuleId;
+    private NewModuleModel newModule = new();
+    private Dictionary<int, List<ActivityDto>> moduleActivities = new();
+
+    // ---- Activity state ----
+    private string newActivityName = string.Empty;
+    private List<ActivityTypeDto> activityTypes = [];
+    private int newActivityTypeId;
+    private DateTime newActivityStart = DateTime.Today.AddHours(9);
+    private DateTime newActivityEnd = DateTime.Today.AddHours(17);
+    private string? activityError;
+
+    // ---- Teacher state ----
+    private List<UserDto> Teachers = new();
+    private string selectedTeacherId = string.Empty;
+    private string? teacherError;
+
+    // ---- Permissions ----
+    private bool isAdmin;
+    // Admins manage every course; teachers only the courses they are responsible for.
+    private bool canManage => isAdmin || (course?.CurrentUserHasAccess ?? false);
+
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+
+    // ---- Student state ----
+    private List<StudentBasicDto> availableStudents = [];
+    private bool showEnrollStudent;
+    private string selectedStudentId = string.Empty;
+    private string? studentError;
+
+    // ---- Document state ----
+    private List<DocumentDto> documents = [];
+    private bool showUploadDocument;
+    private UploadDocumentValue documentUpload = new();
+    private bool showDeleteDocumentConfirm;
+    private DocumentDto? documentToDelete;
+
+    // ---- Lifecycle ----
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthState is not null)
+            isAdmin = (await AuthState).User.IsInRole("Admin");
+
+        await LoadCourseAsync();
+    }
+
+    // ---- Teacher responsibility (Admin) ----
+    private async Task AddTeacherAsync()
+    {
+        teacherError = null;
+        if (string.IsNullOrEmpty(selectedTeacherId)) return;
+
+        var name = Teachers.FirstOrDefault(t => t.Id == selectedTeacherId)?.Name ?? "Teacher";
+        if (await UserService.AddTeacherToCourseAsync(selectedTeacherId, CourseId))
+        {
+            successMessage = $"{name} is now responsible for this course.";
+            selectedTeacherId = string.Empty;
+            await LoadCourseAsync();
+        }
+        else
+        {
+            teacherError = $"Could not assign {name} to this course.";
+        }
+    }
+
+    private async Task RemoveTeacherAsync(string teacherId)
+    {
+        teacherError = null;
+        var name = Teachers.FirstOrDefault(t => t.Id == teacherId)?.Name ?? "Teacher";
+        if (await UserService.RemoveTeacherFromCourseAsync(teacherId, CourseId))
+        {
+            successMessage = $"{name} is no longer responsible for this course.";
+            await LoadCourseAsync();
+        }
+        else
+        {
+            teacherError = $"Could not remove {name} from this course.";
+        }
+    }
+
+    private async Task LoadCourseAsync()
+    {
+        isLoading = true;
+        errorMessage = null;
+        StateHasChanged();
+        var t = await UserService.GetTeachersAsync(1, 100);
+        Teachers = t?.Items ?? [];
+
+        try
+        {
+            var typesResult = await ActivityTypeService.GetAllActivityTypesAsync();
+            activityTypes = typesResult?.ToList() ?? [];
+            newActivityTypeId = activityTypes.FirstOrDefault()?.Id ?? 0;
+
+            var detail = await CourseService.GetCourseDetailByIdAsync(CourseId);
+            if (detail is not null)
+            {
+                course = detail;
+                modules = detail.Modules;
+                students = detail.Students;
+                documents = detail.Documents ?? [];
+            }
+
+            var result = await UserService.GetAllUsersAsync(1, 200);
+            availableStudents = result?.Items
+                .Select(u => new StudentBasicDto
+                {
+                    Id = u.Id,
+                    Name = u.Name,
+                    Email = u.Email,
+                    CourseId = u.CourseId,
+                    CourseName = u.CourseName
+                })
+                .ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to load course. {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    // ---- Module actions ----
+    private async Task AddModuleAsync()
+    {
+        moduleError = null;
+
+        if (string.IsNullOrWhiteSpace(newModule.Name))
+        {
+            moduleError = "Name is required.";
+            return;
+        }
+        if (newModule.EndDate is null || newModule.EndDate <= newModule.StartDate)
+        {
+            moduleError = "End date must be after start date.";
+            return;
+        }
+        try
+        {
+            var dto = new CreateModuleDto
+            {
+                CourseId = CourseId,
+                Name = newModule.Name,
+                Description = newModule.Description,
+                StartDate = newModule.StartDate,
+                EndDate = newModule.EndDate.Value
+            };
+
+            var created = await ModuleService.CreateModuleAsync(dto);
+            if (created is not null)
+            {
+                modules.Add(created);
+                successMessage = $"Module '{created.Name}' created.";
+                newModule = new();
+            }
+            else
+            {
+                moduleError = "Failed to create module. Please try again.";
+            }
+        }
+        catch (Exception ex)
+        {
+            moduleError = $"Error: {ex.Message}";
+        }
+    }
+
+    private async Task RemoveModuleAsync(int moduleId)
+    {
+        await ModuleService.DeleteModuleAsync(moduleId);
+        modules.RemoveAll(m => m.Id == moduleId);
+        if (expandedModuleId == moduleId) expandedModuleId = null;
+        successMessage = "Module removed.";
+    }
+
+    private async Task ToggleActivitiesAsync(int moduleId)
+    {
+        if (expandedModuleId == moduleId)
+        {
+            expandedModuleId = null;
+            return;
+        }
+
+        expandedModuleId = moduleId;
+
+        if (!moduleActivities.ContainsKey(moduleId))
+        {
+            var result = await ActivityService.GetAllActivitiesAsync(moduleId: moduleId);
+            moduleActivities[moduleId] = result?.Items ?? [];
+        }
+    }
+
+    // ---- Activity actions ----
+    private async Task AddActivityAsync(int moduleId, ActivityKind kind)
+    {
+        activityError = null;
+
+        if (string.IsNullOrWhiteSpace(newActivityName))
+        {
+            activityError = "Activity name is required.";
+            return;
+        }
+
+        try
+        {
+            var assignmentType = activityTypes.FirstOrDefault(t => t.Name == "Assignment");
+            var activityDto = new CreateActivityDto
+            {
+                ModuleId = moduleId,
+                Name = newActivityName,
+                Description = string.Empty,
+                ActivityTypeId = kind == ActivityKind.Assignment
+                                    ? (assignmentType?.Id ?? newActivityTypeId)
+                                    : newActivityTypeId,
+                StartTime = newActivityStart,
+                EndTime = newActivityEnd
+            };
+
+            var created = await ActivityService.CreateActivityAsync(activityDto);
+            if (created is not null)
+            {
+                if (moduleActivities.TryGetValue(moduleId, out var list))
+                    list.Add(created);
+
+                var mod = modules.FirstOrDefault(m => m.Id == moduleId);
+                if (mod is not null)
+                    modules[modules.IndexOf(mod)] = mod with { ActivityCount = mod.ActivityCount + 1 };
+
+                successMessage = $"Activity '{created.Name}' created.";
+                newActivityName = string.Empty;
+            }
+            else
+            {
+                activityError = "Failed to create activity. Please try again.";
+            }
+        }
+        catch (Exception ex)
+        {
+            activityError = $"Error: {ex.Message}";
+        }
+    }
+
+    private async Task RemoveActivityAsync(int activityId, int moduleId)
+    {
+        await ActivityService.DeleteActivityAsync(activityId);
+
+        if (moduleActivities.TryGetValue(moduleId, out var list))
+            list.RemoveAll(a => a.Id == activityId);
+
+        var mod = modules.FirstOrDefault(m => m.Id == moduleId);
+        if (mod is not null)
+            modules[modules.IndexOf(mod)] = mod with { ActivityCount = Math.Max(0, mod.ActivityCount - 1) };
+
+        successMessage = "Activity removed.";
+    }
+
+    // ---- Student actions ----
+    private async Task EnrollStudentAsync()
+    {
+        studentError = null;
+
+        if (string.IsNullOrWhiteSpace(selectedStudentId))
+        {
+            studentError = "Please select a student.";
+            return;
+        }
+
+        try
+        {
+            var success = await UserService.EnrollUserInCourseAsync(selectedStudentId, CourseId);
+
+            await RefreshStudentsAsync();
+
+            if (!success)
+            {
+                if (!students.Any(s => s.Id == selectedStudentId))
+                {
+                    studentError = "Failed to enroll student.";
+                    return;
+                }
+            }
+
+            selectedStudentId = string.Empty;
+            showEnrollStudent = false;
+            successMessage = "Student enrolled successfully.";
+        }
+        catch (Exception ex)
+        {
+            studentError = $"Error: {ex.Message}";
+        }
+    }
+
+    private async Task RemoveStudentAsync(string studentId)
+    {
+        studentError = null;
+
+        try
+        {
+            var success = await UserService.RemoveUserFromCourseAsync(studentId, CourseId);
+
+            await RefreshStudentsAsync();
+
+            if (!success)
+            {
+                if (students.Any(s => s.Id == studentId))
+                {
+                    studentError = "Failed to remove student from course.";
+                    return;
+                }
+            }
+
+            successMessage = "Student removed from course.";
+        }
+        catch (Exception ex)
+        {
+            studentError = $"Error: {ex.Message}";
+        }
+    }
+
+    private async Task RefreshStudentsAsync()
+    {
+        var enrolled = await UserService.GetUsersByCourseAsync(CourseId);
+        students = enrolled?
+            .Select(s => new StudentBasicDto
+            {
+                Id = s.Id,
+                Name = s.Name,
+                Email = s.Email,
+                CourseId = CourseId,
+                CourseName = course?.Name
+            })
+            .ToList() ?? [];
+
+        var result = await UserService.GetAllUsersAsync(1, 200);
+        availableStudents = result?.Items
+            .Select(u => new StudentBasicDto
+            {
+                Id = u.Id,
+                Name = u.Name,
+                Email = u.Email,
+                CourseId = u.CourseId,
+                CourseName = u.CourseName
+            })
+            .ToList() ?? [];
+
+        StateHasChanged();
+    }
+
+    // ---- Document actions ----
+    private async Task SaveDocumentAsync()
+    {
+        var createdDocument = await DocumentService.CreateDocumentAsync(new CreateDocumentDto
+        {
+            CourseId = CourseId,
+            Description = documentUpload.Description
+        }, documentUpload);
+
+        if(createdDocument is not null)
+        {
+            documents.Add(createdDocument);
+            successMessage = $"Document '{createdDocument.DisplayName}' uploaded.";
+            documentUpload = new UploadDocumentValue();
+            showUploadDocument = false;
+        }
+        else
+        {
+            errorMessage = "Failed to upload document. Please try again.";
+        }
+    }
+
+    private void HandleDeleteDocument(DocumentDto doc)
+    {
+        documentToDelete = doc;
+        showDeleteDocumentConfirm = true;
+    }
+
+    private async Task ConfirmDeleteDocumentAsync()
+    {
+        if (documentToDelete is null) return;
+
+        await DocumentService.DeleteDocumentAsync(documentToDelete.Id);
+        documents.RemoveAll(d => d.Id == documentToDelete.Id);
+        successMessage = $"Document '{documentToDelete.DisplayName}' removed.";
+        documentToDelete = null;
+        showDeleteDocumentConfirm = false;
+        await Task.CompletedTask;
+    }
+
+    private void GoToModules(int id) => Navigation.NavigateTo($"/admin/courses/{id}");
+    private void GoBack() => Navigation.NavigateTo("/admin/courses");
+
+    // ---- Local models ----
+    private class NewModuleModel
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public DateTime StartDate { get; set; } = DateTime.Today;
+        public DateTime? EndDate { get; set; } = DateTime.Today.AddDays(14);
+    }
+
+    private enum ActivityKind { Activity, Assignment }
+}

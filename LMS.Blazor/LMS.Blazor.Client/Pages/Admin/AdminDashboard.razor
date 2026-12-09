@@ -1,0 +1,213 @@
+@page "/admin"
+@attribute [Authorize(Roles = "Admin")]
+@using LMS.Shared.DTOs.Course
+@inject ICourseService CourseService
+@inject IModuleService ModuleService
+@inject IUserService UserService
+
+<PageTitle>Admin Control Center</PageTitle>
+
+<div class="lms-hero d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div>
+        <div class="lms-hero-accent-bar"></div>
+        <span class="lms-role-badge mb-2"><i class="bi bi-shield-lock-fill"></i> Administrator</span>
+        <h2 class="fw-bold mb-1">Admin Control Center</h2>
+        <p class="lms-hero-subtitle small">
+            Manage user accounts, assign roles, govern courses, and oversee platform activity.
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-lms-tertiary" href="/admin/users">
+            <i class="bi bi-person-plus-fill me-1"></i> Manage Users &amp; Roles
+        </a>
+        <a class="btn btn-outline-light" href="/admin/courses">
+            <i class="bi bi-book-half me-1"></i> Courses
+        </a>
+    </div>
+</div>
+
+@if (isLoading)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border" style="color: var(--lms-tertiary);" role="status"></div>
+        <p class="mt-2 text-muted">Loading platform overview…</p>
+    </div>
+}
+else if (!string.IsNullOrEmpty(loadError))
+{
+    <div class="alert alert-danger">
+        <p class="mb-2">@loadError</p>
+        <button type="button" class="btn btn-outline-danger btn-sm" @onclick="LoadAsync">Retry</button>
+    </div>
+}
+else
+{
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3">
+            <div class="lms-stat-card">
+                <div class="lms-stat-icon lms-stat-icon-tertiary">
+                    <i class="bi bi-shield-check"></i>
+                </div>
+                <div>
+                    <div class="lms-stat-value">@adminTotal</div>
+                    <div class="lms-stat-label">Admins</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="lms-stat-card">
+                <div class="lms-stat-icon lms-stat-icon-secondary">
+                    <i class="bi bi-easel2-fill"></i>
+                </div>
+                <div>
+                    <div class="lms-stat-value">@teacherTotal</div>
+                    <div class="lms-stat-label">Teachers</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="lms-stat-card">
+                <div class="lms-stat-icon lms-stat-icon-secondary">
+                    <i class="bi bi-mortarboard-fill"></i>
+                </div>
+                <div>
+                    <div class="lms-stat-value">@studentTotal</div>
+                    <div class="lms-stat-label">Students</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="lms-stat-card">
+                <div class="lms-stat-icon lms-stat-icon-tertiary">
+                    <i class="bi bi-journal-bookmark-fill"></i>
+                </div>
+                <div>
+                    <div class="lms-stat-value">@courseTotal</div>
+                    <div class="lms-stat-label">Courses (@moduleTotal modules)</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-4">
+            <div class="card h-100">
+                <div class="card-header">
+                    <i class="bi bi-sliders me-2"></i>Governance Actions
+                </div>
+                <div class="card-body d-flex flex-column gap-2">
+                    <a class="lms-quick-action lms-quick-action-accent justify-content-between" href="/admin/users">
+                        <span><i class="bi bi-people-fill me-2"></i>Create &amp; Edit Users</span>
+                        <i class="bi bi-arrow-right"></i>
+                    </a>
+                    <a class="lms-quick-action justify-content-between" href="/admin/courses">
+                        <span><i class="bi bi-book-half me-2"></i>Course Directory</span>
+                        <i class="bi bi-arrow-right"></i>
+                    </a>
+                    <a class="lms-quick-action justify-content-between" href="/admin/modules">
+                        <span><i class="bi bi-grid-1x2-fill me-2"></i>All Modules</span>
+                        <i class="bi bi-arrow-right"></i>
+                    </a>
+                    <a class="lms-quick-action justify-content-between" href="/admin/documents">
+                        <span><i class="bi bi-folder2-open me-2"></i>Document Oversight</span>
+                        <i class="bi bi-arrow-right"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-8">
+            <div class="card h-100">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-journal-bookmark me-2"></i>Platform Courses</span>
+                    <a class="btn btn-sm btn-primary" href="/admin/courses">Manage all</a>
+                </div>
+                <div class="card-body p-0">
+                    @if (!recentCourses.Any())
+                    {
+                        <p class="text-muted p-4 mb-0">No courses created yet.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0 align-middle">
+                                <thead>
+                                    <tr>
+                                        <th>Course</th>
+                                        <th class="d-none d-md-table-cell">Start</th>
+                                        <th class="text-end">Modules</th>
+                                        <th class="text-end">Students</th>
+                                        <th class="text-end">Open</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var c in recentCourses)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <div class="fw-semibold">@c.Name</div>
+                                                <div class="text-muted small text-truncate" style="max-width: 280px;">@c.Description</div>
+                                            </td>
+                                            <td class="d-none d-md-table-cell text-muted small">@c.StartDate.ToString("yyyy-MM-dd")</td>
+                                            <td class="text-end">@c.ModuleCount</td>
+                                            <td class="text-end">@c.StudentCount</td>
+                                            <td class="text-end">
+                                                <a class="btn btn-sm btn-outline-primary" href="@($"/admin/courses/{c.Id}/details")">Details</a>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool isLoading = true;
+    private string? loadError;
+    private int adminTotal;
+    private int teacherTotal;
+    private int studentTotal;
+    private int courseTotal;
+    private int moduleTotal;
+    private List<CourseDto> recentCourses = [];
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        isLoading = true;
+        loadError = null;
+
+        try
+        {
+            var adminsTask = UserService.GetAdminsAsync(1, 1);
+            var teachersTask = UserService.GetTeachersAsync(1, 1);
+            var studentsTask = UserService.GetAllUsersAsync(1, 1);
+            var coursesTask = CourseService.GetAllCoursesAsync(1, 8);
+            var modulesTask = ModuleService.GetAllModulesAsync(1, 1);
+
+            await Task.WhenAll(adminsTask, teachersTask, studentsTask, coursesTask, modulesTask);
+
+            adminTotal = (await adminsTask)?.TotalCount ?? 0;
+            teacherTotal = (await teachersTask)?.TotalCount ?? 0;
+            studentTotal = (await studentsTask)?.TotalCount ?? 0;
+            var courseResult = await coursesTask;
+            courseTotal = courseResult?.TotalCount ?? 0;
+            recentCourses = courseResult?.Items ?? [];
+            moduleTotal = (await modulesTask)?.TotalCount ?? 0;
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Failed to load admin overview. {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

@@ -1,0 +1,589 @@
+html,
+body {
+    font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background-color: var(--lms-main-bg);
+    color: var(--lms-main-ink);
+    -webkit-font-smoothing: antialiased;
+}
+
+a,
+.btn-link {
+    color: var(--lms-secondary-mid);
+    text-decoration: none;
+}
+
+a:hover,
+.btn-link:hover {
+    color: var(--lms-tertiary);
+}
+
+/* ============================================================
+   60 / 30 / 10 Buttons & Controls
+   ============================================================ */
+.btn-primary,
+.btn-lms-tertiary {
+    color: var(--lms-tertiary-ink) !important;
+    background-color: var(--lms-tertiary) !important;
+    border-color: var(--lms-tertiary) !important;
+    font-weight: 600;
+    border-radius: 0.7rem;
+    box-shadow: 0 4px 12px rgba(217, 119, 6, 0.24);
+    transition: transform 0.15s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.btn-primary:hover,
+.btn-primary:focus,
+.btn-lms-tertiary:hover,
+.btn-lms-tertiary:focus {
+    background-color: var(--lms-tertiary-hover) !important;
+    border-color: var(--lms-tertiary-hover) !important;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px rgba(180, 83, 9, 0.30);
+}
+
+.btn-outline-primary {
+    color: var(--lms-secondary) !important;
+    border-color: var(--lms-secondary-mid) !important;
+    background-color: transparent;
+    font-weight: 600;
+    border-radius: 0.7rem;
+    transition: all 0.18s ease;
+}
+
+.btn-outline-primary:hover,
+.btn-outline-primary:focus {
+    color: var(--lms-secondary-ink) !important;
+    background-color: var(--lms-secondary) !important;
+    border-color: var(--lms-secondary) !important;
+}
+
+.btn-lms-secondary {
+    color: var(--lms-secondary-ink) !important;
+    background-color: var(--lms-secondary) !important;
+    border-color: var(--lms-secondary) !important;
+    font-weight: 600;
+    border-radius: 0.7rem;
+}
+
+.btn-lms-secondary:hover {
+    background-color: var(--lms-secondary-mid) !important;
+    border-color: var(--lms-secondary-mid) !important;
+}
+
+.btn-outline-secondary {
+    color: var(--lms-secondary);
+    border-color: var(--lms-main-border);
+    background-color: var(--lms-main-surface);
+    font-weight: 500;
+    border-radius: 0.7rem;
+}
+
+.btn-outline-secondary:hover {
+    color: var(--lms-secondary);
+    background-color: var(--lms-secondary-soft);
+    border-color: var(--lms-secondary-mid);
+}
+
+.btn:focus,
+.btn:active:focus,
+.btn-link.nav-link:focus,
+.form-control:focus,
+.form-select:focus,
+.form-check-input:focus {
+    box-shadow: 0 0 0 0.15rem rgba(255, 255, 255, 0.9), 0 0 0 0.3rem rgba(217, 119, 6, 0.35);
+    border-color: var(--lms-tertiary);
+}
+
+/* ============================================================
+   60% Main Surfaces (Bento Cards, Tables, Forms, Modals)
+   ============================================================ */
+.card {
+    background-color: var(--lms-main-surface);
+    border: 1px solid var(--lms-main-border);
+    border-radius: 1.15rem;
+    box-shadow: 0 4px 20px rgba(15, 61, 62, 0.05);
+    overflow: hidden;
+}
+
+.card-header {
+    background-color: var(--lms-main-surface);
+    border-bottom: 1px solid var(--lms-main-border);
+    padding: 1rem 1.35rem;
+    font-weight: 700;
+    color: var(--lms-secondary);
+}
+
+.card-footer {
+    background-color: var(--lms-main-surface-alt);
+    border-top: 1px solid var(--lms-main-border);
+}
+
+.table {
+    --bs-table-bg: transparent;
+    --bs-table-hover-bg: var(--lms-secondary-soft);
+    color: var(--lms-main-ink);
+}
+
+.table>thead,
+.table-dark {
+    --bs-table-bg: var(--lms-secondary);
+    --bs-table-color: var(--lms-secondary-ink);
+    background-color: var(--lms-secondary) !important;
+    color: var(--lms-secondary-ink) !important;
+}
+
+.table>thead th {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-weight: 700;
+    padding: 0.9rem 1rem;
+    border-bottom: none;
+}
+
+.table>tbody td {
+    padding: 0.9rem 1rem;
+    vertical-align: middle;
+    border-color: var(--lms-main-border);
+}
+
+.table-light {
+    --bs-table-bg: var(--lms-secondary-soft);
+    --bs-table-color: var(--lms-secondary);
+}
+
+.form-control,
+.form-select {
+    background-color: var(--lms-main-surface);
+    border: 1px solid var(--lms-main-border);
+    border-radius: 0.7rem;
+    color: var(--lms-main-ink);
+}
+
+.nav-tabs {
+    border-bottom: 2px solid var(--lms-main-border);
+    gap: 0.35rem;
+}
+
+.nav-tabs .nav-link {
+    color: var(--lms-main-muted);
+    border: none;
+    border-bottom: 3px solid transparent;
+    font-weight: 600;
+    padding: 0.65rem 1.05rem;
+    border-radius: 0.65rem 0.65rem 0 0;
+    transition: all 0.15s ease;
+}
+
+.nav-tabs .nav-link:hover {
+    color: var(--lms-secondary);
+    background-color: var(--lms-secondary-soft);
+}
+
+.nav-tabs .nav-link.active {
+    color: var(--lms-tertiary-hover);
+    background-color: var(--lms-main-surface);
+    border-bottom-color: var(--lms-tertiary);
+}
+
+.modal-content {
+    background-color: var(--lms-main-surface);
+    border: 1px solid var(--lms-main-border);
+    border-radius: 1.15rem;
+    box-shadow: 0 24px 48px rgba(9, 39, 40, 0.25);
+}
+
+.modal-header {
+    background-color: var(--lms-secondary);
+    color: var(--lms-secondary-ink);
+    border-bottom: none;
+}
+
+/* ============================================================
+   Creative Bento Hero, Stat Cards, Role Badges & Live Toasts
+   ============================================================ */
+.lms-hero {
+    background: linear-gradient(125deg, var(--lms-secondary-deep) 0%, var(--lms-secondary) 60%, var(--lms-secondary-mid) 100%);
+    color: var(--lms-secondary-ink);
+    border-radius: 1.35rem;
+    padding: 1.85rem 2.1rem;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 14px 34px rgba(15, 61, 62, 0.16);
+    margin-bottom: 1.75rem;
+}
+
+.lms-hero::after {
+    content: "";
+    position: absolute;
+    right: -40px;
+    top: -55px;
+    width: 260px;
+    height: 260px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(245, 158, 11, 0.36) 0%, rgba(245, 158, 11, 0) 70%);
+    pointer-events: none;
+}
+
+.lms-hero-accent-bar {
+    width: 56px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--lms-tertiary-bright);
+    margin-bottom: 0.75rem;
+}
+
+.lms-hero-subtitle {
+    color: rgba(255, 255, 255, 0.82);
+    margin-bottom: 0;
+}
+
+.lms-role-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.85rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    background-color: var(--lms-tertiary);
+    color: var(--lms-tertiary-ink);
+    box-shadow: 0 4px 12px rgba(217, 119, 6, 0.32);
+}
+
+.lms-role-badge-soft {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    background-color: var(--lms-tertiary-soft);
+    color: var(--lms-tertiary-hover);
+    border: 1px solid rgba(217, 119, 6, 0.28);
+}
+
+.lms-stat-card {
+    background: var(--lms-main-surface);
+    border: 1px solid var(--lms-main-border);
+    border-radius: 1.15rem;
+    padding: 1.25rem;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    box-shadow: 0 4px 16px rgba(15, 61, 62, 0.05);
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.lms-stat-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 24px rgba(15, 61, 62, 0.10);
+    border-color: var(--lms-secondary-mid);
+}
+
+.lms-stat-icon {
+    width: 3.1rem;
+    height: 3.1rem;
+    border-radius: 0.9rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.3rem;
+    flex-shrink: 0;
+}
+
+.lms-stat-icon-secondary {
+    background-color: var(--lms-secondary-soft);
+    color: var(--lms-secondary);
+}
+
+.lms-stat-icon-tertiary {
+    background-color: var(--lms-tertiary-soft);
+    color: var(--lms-tertiary-hover);
+}
+
+.lms-stat-value {
+    font-size: 1.8rem;
+    font-weight: 800;
+    line-height: 1.1;
+    color: var(--lms-secondary);
+}
+
+.lms-stat-label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--lms-main-muted);
+    margin-top: 0.15rem;
+}
+
+.lms-quick-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.55rem 1.05rem;
+    border-radius: 0.75rem;
+    font-weight: 600;
+    font-size: 0.88rem;
+    border: 1px solid var(--lms-main-border);
+    background-color: var(--lms-main-surface);
+    color: var(--lms-secondary);
+    transition: all 0.18s ease;
+}
+
+.lms-quick-action:hover {
+    background-color: var(--lms-secondary);
+    color: var(--lms-secondary-ink);
+    border-color: var(--lms-secondary);
+    transform: translateY(-1px);
+}
+
+.lms-quick-action-accent {
+    background-color: var(--lms-tertiary);
+    color: var(--lms-tertiary-ink);
+    border-color: var(--lms-tertiary);
+}
+
+.lms-quick-action-accent:hover {
+    background-color: var(--lms-tertiary-hover);
+    color: var(--lms-tertiary-ink);
+    border-color: var(--lms-tertiary-hover);
+}
+
+/* Live Socket Toast */
+.lms-live-toast {
+    position: fixed;
+    bottom: 1.25rem;
+    right: 1.25rem;
+    z-index: 1080;
+    width: min(360px, calc(100vw - 2rem));
+    background: var(--lms-secondary-deep);
+    color: #FFFFFF;
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    border-left: 4px solid var(--lms-tertiary-bright);
+    border-radius: 1rem;
+    padding: 0.9rem 1.05rem;
+    box-shadow: 0 18px 40px rgba(9, 39, 40, 0.35);
+    animation: lmsSlideUp 0.25s ease-out;
+}
+
+@keyframes lmsSlideUp {
+    from {
+        opacity: 0;
+        transform: translateY(14px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Auth Split Showcase */
+.lms-auth-wrapper {
+    min-height: calc(100vh - 7rem);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem 0;
+}
+
+.lms-auth-card {
+    background: var(--lms-main-surface);
+    border-radius: 1.5rem;
+    border: 1px solid var(--lms-main-border);
+    box-shadow: 0 20px 50px rgba(15, 61, 62, 0.12);
+    overflow: hidden;
+}
+
+.lms-auth-aside {
+    background: linear-gradient(155deg, var(--lms-secondary-deep) 0%, var(--lms-secondary) 60%, var(--lms-secondary-mid) 100%);
+    color: var(--lms-secondary-ink);
+    padding: 2.5rem;
+    position: relative;
+    overflow: hidden;
+}
+
+.lms-auth-aside::before {
+    content: "";
+    position: absolute;
+    bottom: -60px;
+    right: -60px;
+    width: 220px;
+    height: 220px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(245, 158, 11, 0.42) 0%, rgba(245, 158, 11, 0) 70%);
+}
+
+/* Misc & Blazor Standard Helpers */
+.content {
+    padding-top: 1.5rem;
+    padding-bottom: 3rem;
+}
+
+h1:focus {
+    outline: none;
+}
+
+.valid.modified:not([type=checkbox]) {
+    outline: 1px solid #16a34a;
+}
+
+.invalid {
+    outline: 1px solid #dc2626;
+}
+
+.validation-message {
+    color: #dc2626;
+}
+
+.blazor-error-boundary {
+    background: var(--lms-tertiary-hover);
+    padding: 1rem 1.25rem;
+    color: white;
+    border-radius: 0.75rem;
+}
+
+.blazor-error-boundary::after {
+    content: "An error has occurred.";
+}
+
+.darker-border-checkbox.form-check-input {
+    border-color: var(--lms-main-muted);
+}
+
+.form-floating>.form-control-plaintext::placeholder,
+.form-floating>.form-control::placeholder {
+    color: var(--bs-secondary-color);
+    text-align: end;
+}
+
+.form-floating>.form-control-plaintext:focus::placeholder,
+.form-floating>.form-control:focus::placeholder {
+    text-align: start;
+}
+/* =====================================================================
+   Account settings (Account/Manage/*)
+   ===================================================================== */
+.lms-manage-hero {
+    margin-bottom: 1.5rem;
+}
+
+.lms-manage-avatar {
+    width: 4.25rem;
+    height: 4.25rem;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.45rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    color: var(--lms-secondary);
+    background: var(--lms-tertiary-bright);
+    box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.18);
+    flex-shrink: 0;
+}
+
+.lms-manage-nav,
+.lms-manage-card {
+    background: var(--lms-main-surface);
+    border: 1px solid var(--lms-main-border);
+    border-radius: 1rem;
+    box-shadow: 0 6px 20px rgba(15, 61, 62, 0.06);
+}
+
+.lms-manage-nav {
+    padding: 1rem;
+    position: sticky;
+    top: 1rem;
+}
+
+.lms-manage-nav-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--lms-main-muted);
+    padding: 0 0.75rem 0.4rem;
+}
+
+.lms-manage-nav .nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    border-radius: 0.65rem;
+    padding: 0.55rem 0.75rem;
+    color: var(--lms-main-ink);
+    font-weight: 600;
+    font-size: 0.92rem;
+}
+
+.lms-manage-nav .nav-link:hover {
+    background: var(--lms-secondary-soft);
+    color: var(--lms-secondary);
+}
+
+.lms-manage-nav .nav-link.active {
+    background: var(--lms-secondary);
+    color: #FFFFFF;
+}
+
+.lms-manage-card {
+    padding: 1.75rem;
+}
+
+.lms-manage-card h3 {
+    font-weight: 800;
+    color: var(--lms-secondary);
+    font-size: 1.35rem;
+    margin-bottom: 0.35rem;
+}
+
+/* The stock Identity pages use a narrow .col-xl-6 column; give forms a comfortable width inside the card. */
+.lms-manage-card .row > .col-xl-6,
+.lms-manage-card .row > .col-md-6 {
+    flex: 0 0 100%;
+    max-width: 520px;
+}
+
+.lms-manage-card .btn-lg.w-100 {
+    width: auto !important;
+    padding-left: 2rem;
+    padding-right: 2rem;
+    font-size: 1rem;
+}
+
+.lms-profile-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.85rem;
+}
+
+.lms-profile-field {
+    border: 1px solid var(--lms-main-border);
+    border-radius: 0.85rem;
+    padding: 0.9rem 1rem;
+    background: var(--lms-main-surface-alt, #F6F5F1);
+}
+
+.lms-profile-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--lms-main-muted);
+    margin-bottom: 0.25rem;
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+}
+
+.lms-profile-value {
+    font-weight: 600;
+    color: var(--lms-main-ink);
+    word-break: break-word;
+}

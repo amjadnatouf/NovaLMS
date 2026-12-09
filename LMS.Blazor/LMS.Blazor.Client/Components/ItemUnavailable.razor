@@ -1,0 +1,17 @@
+@* Friendly empty state for links that point to something that was removed (old notification, bookmark). *@
+<div class="card border-0 shadow-sm p-4 p-md-5 text-center" style="border-radius: 1rem;">
+    <i class="bi bi-archive d-block mb-2" style="font-size: 2rem; color: var(--lms-tertiary);"></i>
+    <h4 class="fw-bold mb-2" style="color: var(--lms-secondary);">This @What is no longer available</h4>
+    <p class="text-muted mb-4">
+        It may have been removed or moved by a teacher. Links in older notifications can point to content that no longer exists.
+    </p>
+    <div class="d-flex justify-content-center gap-2 flex-wrap">
+        <a href="@BackUrl" class="btn btn-primary">@BackLabel</a>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string What { get; set; } = "item";
+    [Parameter] public string BackUrl { get; set; } = "/";
+    [Parameter] public string BackLabel { get; set; } = "Go to dashboard";
+}

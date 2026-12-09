@@ -1,0 +1,53 @@
+.lms-shell {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--lms-main-bg);
+}
+
+.lms-topbar-shell {
+    background: linear-gradient(90deg, var(--lms-secondary-deep) 0%, var(--lms-secondary) 55%, var(--lms-secondary-mid) 100%);
+    box-shadow: 0 8px 28px rgba(9, 39, 40, 0.18);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    z-index: 1030;
+}
+
+.lms-workspace {
+    flex: 1;
+    background-color: var(--lms-main-bg);
+    padding: 1.5rem 1rem 3rem;
+}
+
+.lms-workspace-container {
+    max-width: 1380px;
+    margin: 0 auto;
+    width: 100%;
+}
+
+@media (min-width: 768px) {
+    .lms-workspace {
+        padding: 1.75rem 2rem 3.5rem;
+    }
+}
+
+#blazor-error-ui {
+    color-scheme: light only;
+    background: var(--lms-tertiary-soft);
+    color: var(--lms-secondary);
+    bottom: 0;
+    box-shadow: 0 -2px 10px rgba(15, 61, 62, 0.15);
+    box-sizing: border-box;
+    display: none;
+    left: 0;
+    padding: 0.65rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 1000;
+}
+
+#blazor-error-ui .dismiss {
+    cursor: pointer;
+    position: absolute;
+    right: 0.75rem;
+    top: 0.5rem;
+}

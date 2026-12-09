@@ -1,0 +1,161 @@
+@implements IDisposable
+@inject NavigationManager NavigationManager
+@using LMS.Blazor.Client.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@inject AuthenticationStateProvider AuthStateProvider
+
+<nav class="lms-topnav">
+    <div class="lms-topnav-inner">
+        <a class="lms-brand" href="/">
+            <span class="lms-brand-mark">
+                <i class="bi bi-mortarboard-fill"></i>
+            </span>
+            <span class="lms-brand-text">
+                <span class="lms-brand-title">Nova</span>
+                <span class="lms-brand-sub">Studio</span>
+            </span>
+        </a>
+
+        <button type="button"
+                class="lms-mobile-toggle d-lg-none"
+                aria-label="Toggle navigation"
+                @onclick="() => mobileMenuOpen = !mobileMenuOpen">
+            <i class="bi @(mobileMenuOpen ? "bi-x-lg" : "bi-list")"></i>
+        </button>
+
+        <div class="lms-nav-collapse @(mobileMenuOpen ? "open" : "")" @onclick="CloseMobileMenu">
+            <div class="lms-nav-links">
+                <AuthorizeView Roles="Admin">
+                    <Authorized>
+                        <NavLink class="lms-nav-pill" href="/admin" Match="NavLinkMatch.All">
+                            <i class="bi bi-speedometer2"></i> Overview
+                        </NavLink>
+                        <NavLink class="lms-nav-pill" href="/admin/users">
+                            <i class="bi bi-people-fill"></i> Users &amp; Roles
+                        </NavLink>
+                        <NavLink class="lms-nav-pill" href="/admin/courses">
+                            <i class="bi bi-book-half"></i> Courses
+                        </NavLink>
+                        <NavLink class="lms-nav-pill" href="/admin/modules">
+                            <i class="bi bi-grid-1x2-fill"></i> Modules
+                        </NavLink>
+                        <NavLink class="lms-nav-pill" href="/admin/documents">
+                            <i class="bi bi-folder2-open"></i> Documents
+                        </NavLink>
+                    </Authorized>
+                </AuthorizeView>
+
+                <AuthorizeView Roles="Teacher">
+                    <Authorized>
+                        <NavLink class="lms-nav-pill" href="/teacher" Match="NavLinkMatch.All">
+                            <i class="bi bi-easel2-fill"></i> Teaching Hub
+                        </NavLink>
+                        <NavLink class="lms-nav-pill" href="/teacher/students">
+                            <i class="bi bi-person-plus-fill"></i> Enroll Students
+                        </NavLink>
+                        <NavLink class="lms-nav-pill" href="/admin/courses">
+                            <i class="bi bi-journal-bookmark-fill"></i> Courses
+                        </NavLink>
+                        <NavLink class="lms-nav-pill" href="/admin/modules">
+                            <i class="bi bi-layers-fill"></i> Modules
+                        </NavLink>
+                        <NavLink class="lms-nav-pill" href="/admin/documents">
+                            <i class="bi bi-file-earmark-text-fill"></i> Documents
+                        </NavLink>
+                    </Authorized>
+                </AuthorizeView>
+
+                <AuthorizeView Roles="Student">
+                    <Authorized>
+                        <NavLink class="lms-nav-pill" href="/student/overview" Match="NavLinkMatch.All">
+                            <i class="bi bi-speedometer2"></i> Dashboard
+                        </NavLink>
+                        @* "My Courses" stays highlighted while the student is inside a course, module or activity. *@
+                        <NavLink class="@($"lms-nav-pill {(IsInCourseArea ? "active" : "")}")" href="/student/courses" Match="NavLinkMatch.Prefix">
+                            <i class="bi bi-mortarboard-fill"></i> My Courses
+                        </NavLink>
+                        <NavLink class="lms-nav-pill" href="/student/documents">
+                            <i class="bi bi-file-earmark-richtext-fill"></i> Documents
+                        </NavLink>
+                    </Authorized>
+                </AuthorizeView>
+            </div>
+
+            <div class="lms-nav-actions">
+                <AuthorizeView>
+                    <NotAuthorized>
+                        <NavLink class="lms-nav-pill" href="/Account/Login">
+                            <i class="bi bi-box-arrow-in-right"></i> Log in
+                        </NavLink>
+                        <NavLink class="lms-nav-cta" href="/Account/Register">
+                            <i class="bi bi-person-plus-fill"></i> Register
+                        </NavLink>
+                    </NotAuthorized>
+                    <Authorized>
+                        <NotificationBell />
+
+                        <div class="lms-user-chip">
+                            <span class="lms-user-name">@context.User.Identity?.Name</span>
+                            @if (context.User.IsInRole("Admin"))
+                            {
+                                <span class="lms-user-role">Admin</span>
+                            }
+                            else if (context.User.IsInRole("Teacher"))
+                            {
+                                <span class="lms-user-role">Teacher</span>
+                            }
+                            else if (context.User.IsInRole("Student"))
+                            {
+                                <span class="lms-user-role">Student</span>
+                            }
+                        </div>
+
+                        <NavLink class="lms-icon-btn" href="/Account/Manage" title="Profile">
+                            <i class="bi bi-person-circle"></i>
+                        </NavLink>
+
+                        <form action="Account/Logout" method="post" class="m-0">
+                            <AntiforgeryToken />
+                            <button type="submit" class="lms-icon-btn" title="Logout">
+                                <i class="bi bi-box-arrow-right"></i>
+                            </button>
+                        </form>
+                    </Authorized>
+                </AuthorizeView>
+            </div>
+        </div>
+    </div>
+</nav>
+
+@code {
+    private bool mobileMenuOpen;
+
+    // Course workspace pages that belong under "My Courses" for students.
+    private bool IsInCourseArea
+    {
+        get
+        {
+            var path = "/" + NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Split('?', '#')[0].ToLowerInvariant();
+            return path.StartsWith("/courses/") || path.StartsWith("/modules/") || path.StartsWith("/activities/")
+                || path.StartsWith("/student/activities/");
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        NavigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    private void CloseMobileMenu() => mobileMenuOpen = false;
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        mobileMenuOpen = false;
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+    }
+}

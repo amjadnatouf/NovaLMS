@@ -1,0 +1,51 @@
+@using Microsoft.AspNetCore.Identity
+@using LMS.Blazor.Data
+
+<nav aria-label="Account settings">
+    <div class="lms-manage-nav-label">Account</div>
+    <ul class="nav flex-column gap-1 mb-3">
+        <li class="nav-item">
+            <NavLink class="nav-link" href="Account/Manage" Match="NavLinkMatch.All">
+                <i class="bi bi-person-circle"></i> Profile
+            </NavLink>
+        </li>
+        <li class="nav-item">
+            <NavLink class="nav-link" href="Account/Manage/Email">
+                <i class="bi bi-envelope"></i> Email
+            </NavLink>
+        </li>
+        <li class="nav-item">
+            <NavLink class="nav-link" href="Account/Manage/ChangePassword">
+                <i class="bi bi-key"></i> Password
+            </NavLink>
+        </li>
+    </ul>
+
+    <div class="lms-manage-nav-label">Go to</div>
+    <ul class="nav flex-column gap-1">
+        <AuthorizeView Roles="Admin">
+            <Authorized>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="/admin"><i class="bi bi-speedometer2"></i> Admin dashboard</NavLink>
+                </li>
+            </Authorized>
+        </AuthorizeView>
+        <AuthorizeView Roles="Teacher">
+            <Authorized>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="/teacher"><i class="bi bi-easel2"></i> Teaching hub</NavLink>
+                </li>
+            </Authorized>
+        </AuthorizeView>
+        <AuthorizeView Roles="Student">
+            <Authorized>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="/student/overview"><i class="bi bi-speedometer2"></i> Dashboard</NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="/student/courses"><i class="bi bi-mortarboard"></i> My courses</NavLink>
+                </li>
+            </Authorized>
+        </AuthorizeView>
+    </ul>
+</nav>
