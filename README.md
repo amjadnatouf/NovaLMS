@@ -2,6 +2,8 @@
 
 A full-stack learning management system for organizing courses, learning materials, activities, submissions, and role-based access for administrators, teachers, and students.
 
+**Live demo:** [novalms-tiqk.onrender.com](https://novalms-tiqk.onrender.com/). Visitors can create a student account.
+
 ## Product capabilities
 
 - **Administration:** manage users and roles, courses, modules, activity types, and course assignments.
