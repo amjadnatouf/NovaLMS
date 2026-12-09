@@ -48,7 +48,8 @@ public class AuthService : IAuthService
             user.RefreshTokenExpireTime = DateTime.UtcNow.AddDays(3);
 
         var res = await userManager.UpdateAsync(user);
-        if (!res.Succeeded) throw new Exception(string.Join("/n", res.Errors));
+        if (!res.Succeeded)
+            throw new InvalidOperationException(string.Join("\n", res.Errors.Select(e => e.Description)));
 
         var jwt = new JwtSecurityTokenHandler().WriteToken(token);
         return new TokenDto(jwt, user.RefreshToken!);

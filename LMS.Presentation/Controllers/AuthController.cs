@@ -20,9 +20,10 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Roles = "Admin")]
     [SwaggerOperation(
         Summary = "Register a new user",
-        Description = "Creates a new user account with the provided registration details."
+        Description = "Creates a new Student account. Admin only: accounts are created by an administrator, not by self-registration."
     )]
     [SwaggerResponse(StatusCodes.Status201Created, "User successfully registered")]
     [SwaggerResponse(StatusCodes.Status400BadRequest, "Invalid input or registration failed")]

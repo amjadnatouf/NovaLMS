@@ -43,12 +43,14 @@ public class DocumentManager(
             throw new BadRequestException("File is missing.");
         }
 
+        var contentType = UploadPolicy.Validate(file);
+
         var savedFileResult = await fileStorage.SaveAsync(file);
 
         document.StoredFileName = savedFileResult.FileName;
         document.FileSize = savedFileResult.FileSize;
-        document.ContentType = file.ContentType;
-        document.DisplayName = file.FileName;
+        document.ContentType = contentType;
+        document.DisplayName = Path.GetFileName(file.FileName);
         document.UploadedAt = DateTime.UtcNow;
     }
 
@@ -68,6 +70,9 @@ public class DocumentManager(
         {
             throw new BadRequestException("File is missing.");
         }
+
+        // Validate before removing the current file, so a rejected upload keeps the existing one.
+        UploadPolicy.Validate(file);
 
         await RemoveFromSubmissionAsync(submission);
 

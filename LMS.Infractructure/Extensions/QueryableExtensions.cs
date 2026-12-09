@@ -25,25 +25,35 @@ public static class QueryableExtensions
     {
         var totalCount = await query.CountAsync();
 
+        var (skip, take) = NormalizePaging(page, pageSize);
+        if (skip is null)
+            return (Array.Empty<T>(), totalCount);
+
         var items = await query
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
+            .Skip(skip.Value)
+            .Take(take)
             .ToListAsync();
 
         return (items, totalCount);
     }
-    public static async Task<(IEnumerable<T> items, int totalCount)> PagedResult<T>(
+
+    public static Task<(IEnumerable<T> items, int totalCount)> PagedResult<T>(
         this IQueryable<T> query,
-        PagedRequestParams queryParams)
+        PagedRequestParams queryParams) =>
+        query.PagedResult(queryParams.Page, queryParams.PageSize);
+
+    /// <summary>Largest page a caller may request; protects the database from unbounded reads.</summary>
+    public const int MaxPageSize = 1000;
+
+    /// <summary>
+    /// Clamps the page to at least 1 and the page size to 1..<see cref="MaxPageSize"/>.
+    /// Returns a null skip when the page lies beyond what an <see cref="int"/> offset can address.
+    /// </summary>
+    public static (int? skip, int take) NormalizePaging(int page, int pageSize)
     {
-        var totalCount = await query.CountAsync();
-
-        var items = await query
-            .Skip((queryParams.Page - 1) * queryParams.PageSize)
-            .Take(queryParams.PageSize)
-            .ToListAsync();
-
-        return (items, totalCount);
+        var take = Math.Clamp(pageSize, 1, MaxPageSize);
+        var skip = ((long)Math.Max(page, 1) - 1) * take;
+        return skip > int.MaxValue ? (null, take) : ((int)skip, take);
     }
 
     /// <summary>

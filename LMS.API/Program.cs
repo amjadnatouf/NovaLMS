@@ -41,11 +41,15 @@ public class Program
 
         app.ConfigureExceptionHandler();
 
-        app.UseSwagger();
-        app.UseSwaggerUI(opt =>
+        // API documentation is for local development only; it is not exposed in Production.
+        if (app.Environment.IsDevelopment())
         {
-            opt.SwaggerEndpoint("/swagger/v1/swagger.json", "v1");
-        });
+            app.UseSwagger();
+            app.UseSwaggerUI(opt =>
+            {
+                opt.SwaggerEndpoint("/swagger/v1/swagger.json", "v1");
+            });
+        }
 
         if (!app.Environment.IsDevelopment())
             app.UseHsts();

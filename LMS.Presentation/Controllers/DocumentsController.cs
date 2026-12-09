@@ -12,6 +12,15 @@ namespace LMS.Presentation.Controllers;
 [Authorize]
 public class DocumentsController : LmsControllerBase
 {
+    private static readonly HashSet<string> InlineContentTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "application/pdf",
+        "image/png",
+        "image/jpeg",
+        "image/gif",
+        "image/webp"
+    };
+
     public DocumentsController(IServiceManager serviceManager) : base(serviceManager)
     {
     }
@@ -94,18 +103,25 @@ public class DocumentsController : LmsControllerBase
     {
         var file = await serviceManager.DocumentService.DownloadDocumentAsync(id, UserId);
 
-        var canDisplayInline =
-            file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) ||
-            file.ContentType.Equals("application/pdf", StringComparison.OrdinalIgnoreCase);
+        // Only formats that cannot run script are shown in the browser; everything else
+        // (including SVG/HTML that older uploads may contain) is always downloaded.
+        var canDisplayInline = InlineContentTypes.Contains(file.ContentType);
 
         var dispositionType = download || !canDisplayInline ? "attachment" : "inline";
+        var contentType = canDisplayInline ? file.ContentType : "application/octet-stream";
 
         var safeFileName = Uri.EscapeDataString(file.FileDownloadName);
 
         Response.Headers["Content-Disposition"] =
             $"{dispositionType}; filename*=UTF-8''{safeFileName}";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
 
-        return File(file.Stream, file.ContentType);
+        // Sandbox everything except PDFs: Chromium refuses to render a PDF under a CSP sandbox,
+        // and its PDF viewer already isolates the document.
+        if (!contentType.Equals("application/pdf", StringComparison.OrdinalIgnoreCase))
+            Response.Headers["Content-Security-Policy"] = "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'";
+
+        return File(file.Stream, contentType);
 
     }
 }

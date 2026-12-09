@@ -145,11 +145,18 @@ public class UserService : IUserService
     private async Task<PagedResultDto<UserDto>> ToPagedResultAsync(
     IQueryable<ApplicationUser> query, int page, int pageSize, CancellationToken ct)
     {
+        // Same bounds as QueryableExtensions.PagedResult: page >= 1, page size 1..1000.
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, 1000);
+
         var totalCount = await query.CountAsync(ct);
-        var users = await query
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(ct);
+        var skip = (long)(page - 1) * pageSize;
+        var users = skip > int.MaxValue
+            ? new List<ApplicationUser>()
+            : await query
+                .Skip((int)skip)
+                .Take(pageSize)
+                .ToListAsync(ct);
 
         var items = new List<UserDto>(users.Count);
         foreach (var u in users)

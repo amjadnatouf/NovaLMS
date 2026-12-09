@@ -13,8 +13,27 @@ using System.Text.Json;
 [Route("api/proxy")]
 [ApiController]
 [Authorize]
+[RequestSizeLimit(ApiProxyController.MaxRequestBytes)]
+[RequestFormLimits(MultipartBodyLengthLimit = ApiProxyController.MaxRequestBytes)]
 public class ApiProxyController : ControllerBase
 {
+    /// <summary>Largest request body the proxy accepts (uploads are limited to 10 MB per file).</summary>
+    public const long MaxRequestBytes = 25 * 1024 * 1024;
+
+    /// <summary>
+    /// Only these browser headers are forwarded to the API. Everything else, in particular
+    /// Cookie (the Identity session) and Authorization, stays on this server.
+    /// </summary>
+    private static readonly HashSet<string> ForwardedRequestHeaders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Accept",
+        "Accept-Language",
+        "Accept-Encoding",
+        "If-None-Match",
+        "If-Modified-Since",
+        "Range"
+    };
+
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ITokenStorage _tokenStorage;
     private readonly NotificationSocketManager _notificationSockets;
@@ -39,7 +58,8 @@ public class ApiProxyController : ControllerBase
     [AcceptVerbs("GET", "POST", "PUT", "DELETE", "PATCH")]
     public async Task<IActionResult> ProxyRequest(string endpoint, CancellationToken ct)
     {
-        ArgumentException.ThrowIfNullOrEmpty(endpoint);
+        if (!IsAllowedEndpoint(endpoint))
+            return BadRequest("Invalid API endpoint.");
 
         var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (string.IsNullOrWhiteSpace(userId))
@@ -88,13 +108,19 @@ public class ApiProxyController : ControllerBase
 
             return await ConvertHttpResponseToActionResultAsync(response, ct);
         }
-        catch (HttpRequestException)
+        catch (HttpRequestException ex)
         {
+            _logger.LogError(ex, "Could not reach the API for {Method} {Endpoint}.", Request.Method, endpoint);
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
                 "Service unavailable could not reach API");
         }
-        catch (Exception)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
+            return new EmptyResult();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Proxy request failed for {Method} {Endpoint}.", Request.Method, endpoint);
             return StatusCode(StatusCodes.Status500InternalServerError, "Internal server error");
         }
     }
@@ -225,7 +251,7 @@ public class ApiProxyController : ControllerBase
 
         foreach (var header in Request.Headers)
         {
-            if (ShouldSkipHeader(header.Key))
+            if (!ForwardedRequestHeaders.Contains(header.Key))
                 continue;
 
             var addedToRequestHeaders = requestMessage.Headers.TryAddWithoutValidation(
@@ -243,9 +269,40 @@ public class ApiProxyController : ControllerBase
         return await client.SendAsync(requestMessage, HttpCompletionOption.ResponseHeadersRead, ct);
     }
 
+    /// <summary>
+    /// Accepts only relative API paths such as "api/courses/5". Absolute URLs ("https://other.host/..."),
+    /// protocol-relative or rooted paths ("//other.host", "/x"), backslashes and dot segments are rejected,
+    /// so a crafted link can never make the server send the user's token anywhere but the API.
+    /// </summary>
+    public static bool IsAllowedEndpoint(string? endpoint)
+    {
+        if (string.IsNullOrWhiteSpace(endpoint))
+            return false;
+
+        if (!endpoint.StartsWith("api/", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (endpoint.Contains('\\') || endpoint.Contains(':') || endpoint.Contains("//"))
+            return false;
+
+        var segments = endpoint.Split('/');
+        if (segments.Any(s => s == "." || s == ".."))
+            return false;
+
+        return Uri.TryCreate(endpoint, UriKind.Relative, out _);
+    }
+
     private Uri BuildTargetUri(Uri baseAddress, string endpoint)
     {
         var uri = new Uri(baseAddress, endpoint);
+
+        // Defence in depth: the resolved address must still be on the API host.
+        if (!string.Equals(uri.Scheme, baseAddress.Scheme, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(uri.Authority, baseAddress.Authority, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Proxy target is not on the API host.");
+        }
+
         var builder = new UriBuilder(uri);
 
         if (Request.QueryString.HasValue)
@@ -254,21 +311,6 @@ public class ApiProxyController : ControllerBase
         }
 
         return builder.Uri;
-    }
-
-    private static bool ShouldSkipHeader(string headerName)
-    {
-        var skipHeaders = new[]
-        {
-            "Host",
-            "Authorization",
-            "Connection",
-            "Content-Length",
-            "Transfer-Encoding",
-            "Content-Type"
-        };
-
-        return skipHeaders.Contains(headerName, StringComparer.OrdinalIgnoreCase);
     }
     /// <summary>
     /// After a successful DELETE of a course, module or activity, old notifications that link to it

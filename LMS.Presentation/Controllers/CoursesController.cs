@@ -22,7 +22,6 @@ public class CoursesController : LmsControllerBase
         Description = "Retrieves a paginated list of all courses"
     )]
     [SwaggerResponse(StatusCodes.Status200OK, "Courses retrieved successfully")]
-    [AllowAnonymous]
     public async Task<IActionResult> GetAllCourses([FromQuery] int page = 1, [FromQuery] int pageSize = 10)
     {
         var result = await serviceManager.CourseService.GetAllCoursesAsync(UserId, page, pageSize);
@@ -36,7 +35,6 @@ public class CoursesController : LmsControllerBase
     )]
     [SwaggerResponse(StatusCodes.Status200OK, "Course retrieved successfully")]
     [SwaggerResponse(StatusCodes.Status404NotFound, "Course not found")]
-    [AllowAnonymous]
     public async Task<IActionResult> GetCourseById(int id)
     {
         var course = await serviceManager.CourseService.GetCourseByIdAsync(id, UserId);

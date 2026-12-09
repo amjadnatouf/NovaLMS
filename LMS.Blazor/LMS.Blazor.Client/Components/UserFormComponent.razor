@@ -123,7 +123,7 @@
     {
         try
         {
-            var result = await ApiService.GetAsync<PagedResultDto<CourseDto>>("api/courses?page=1&pageSize=9999");
+            var result = await ApiService.GetAsync<PagedResultDto<CourseDto>>("api/courses?page=1&pageSize=1000");
             if (result is not null) courses = result.Items;
         }
         catch (Exception ex)

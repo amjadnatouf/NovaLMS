@@ -24,6 +24,7 @@ The solution is organized into these projects:
 | `Domain.Models` | Domain entities and configuration models |
 | `Domain.Contracts`, `Service.Contracts` | Repository, storage, and application-service interfaces |
 | `LMS.Shared` | DTOs shared between the API and Blazor client |
+| `LMS.Tests` | xUnit tests for the security rules (proxy paths, upload policy, paging) |
 
 Browser API requests use the Blazor Server proxy (`/api/proxy/...`). The server forwards them to the API with a JWT; the browser does not call the API directly.
 
@@ -46,11 +47,11 @@ Browser API requests use the Blazor Server proxy (`/api/proxy/...`). The server 
 
 ### 1. Configure development secrets
 
-The API reads its JWT signing key and demo-account password from User Secrets. From the repository root, set them with a strong local-only value:
+The API reads its JWT signing key and the admin account password from User Secrets. From the repository root, set them with a strong local-only value:
 
 ```powershell
 dotnet user-secrets set "JwtSettings:SecretKey" "<random secret of at least 32 bytes>" --project LMS.API/LMS.API.csproj
-dotnet user-secrets set "password" "<development seed password>" --project LMS.API/LMS.API.csproj
+dotnet user-secrets set "SeedData:AdminPassword" "<development admin password>" --project LMS.API/LMS.API.csproj
 ```
 
 Do not commit real passwords, signing keys, or database credentials. The Blazor Server and API Development settings both use the same LocalDB database:
@@ -65,7 +66,7 @@ Server=(localdb)\mssqllocaldb;Database=LmsDB;Trusted_Connection=True;MultipleAct
 dotnet run --project LMS.API/LMS.API.csproj --launch-profile https
 ```
 
-The API listens at `https://localhost:7213`. Pending Entity Framework migrations are applied at startup. In Development, the hosted seeder creates demo roles, users, and course content when configured. Swagger is available at `https://localhost:7213/swagger`.
+The API listens at `https://localhost:7213`. Pending Entity Framework migrations are applied at startup. In Development, the seeder creates the roles, the activity types and one admin account (`admin@nova.test`, password from `SeedData:AdminPassword`). Sign in as the admin to create teachers, students and courses. Swagger is available at `https://localhost:7213/swagger` (Development only).
 
 ### 3. Start the Blazor application
 
@@ -89,23 +90,21 @@ Settings are layered by environment. Shared `appsettings.json` files contain non
 | API URL | N/A | `LmsApiBaseUrl` | API endpoint used by the server-side proxy. Set to the local API in Development and to the deployed API in Production. |
 | CORS origins | `Cors:AllowedOrigins` | N/A | Production accepts only configured HTTPS frontend origins. Localhost is allowed only in Development. |
 | JWT issuer/audience/key | `JwtSettings` | N/A | Issuer and audience are environment-specific; keep the signing key in User Secrets or a production secret store. |
-| Seed accounts | `SeedData` | N/A | Demo seed is opt-in and requires separate passwords for the admin, teacher, and student. |
+| Admin account | `SeedData` | N/A | `AdminEmail` (default `admin@nova.test`) and `AdminPassword` for the single seeded admin. Outside Development the seed runs only when `Enabled` is true. |
 
 Development values are in `LMS.API/appsettings.Development.json` and `LMS.Blazor/LMS.Blazor/appsettings.Development.json`. Production domain placeholders are intentionally empty in the Production settings; configure `AllowedHosts`, `Cors:AllowedOrigins`, API JWT issuer/audience, and connection strings only when a production host and database have been chosen. Use the `Cors__AllowedOrigins__0` environment variable for the first allowed HTTPS frontend origin. The app will fail clearly if required production settings are not supplied.
 
-## Production sample data
+## Production setup
 
-The API Production configuration enables a guarded sample seed. Before starting the API in Production, provide these settings through the hosting provider's secret/environment configuration:
+Before starting the API in Production, provide these settings through the hosting provider's secret/environment configuration:
 
 - `ConnectionStrings__ApplicationDbContext`
 - `JwtSettings__SecretKey` (cryptographically random, at least 32 bytes)
 - `SeedData__AdminPassword`
-- `SeedData__TeacherPassword`
-- `SeedData__StudentPassword`
 
-Use three distinct passwords that meet the Production policy: at least 12 characters, including uppercase, lowercase, a digit, and a symbol. On an empty database, the seed creates one account for each role (`admin@nova.test`, `teacher@nova.test`, and `student@nova.test`), plus two sample courses, modules, activities, and downloadable documents. The configured emails are also the usernames.
+The password must meet the Production policy: at least 12 characters, including uppercase, lowercase, a digit, and a symbol. On startup the seed creates the roles, the activity types and a single admin account (`SeedData__AdminEmail`, default `admin@nova.test`) if it does not exist yet; it never changes an existing account and creates no teachers, students or courses. Set `SeedData__Enabled=false` once the admin exists. Production requests use HTTPS, secure cookies, HSTS, and a CORS policy restricted to the configured Nova frontend origin.
 
-Production seeding skips a database that already has users or courses, and never runs the Development legacy-data cleanup. Use only a dedicated demo database; do not use the generated accounts for real users. Set `SeedData__Enabled=false` after the seed completes. Production requests use HTTPS, secure cookies, HSTS, and a CORS policy restricted to the configured Nova frontend origin.
+Uploaded files are limited to 10 MB and to document, archive and image types (PDF, Office, text, Markdown, CSV, ZIP, PNG, JPEG, GIF, WebP). SVG, HTML and script files are rejected.
 
 The Blazor Server host persists Data Protection keys in `LMS.Blazor/LMS.Blazor/App_Data/Keys`. Ensure the application identity can write to this directory. On Windows, the key ring is protected with DPAPI.
 
@@ -117,7 +116,13 @@ Build the whole solution from the repository root:
 dotnet build LMS.sln
 ```
 
-Individual projects can be built with the corresponding `dotnet build <project-file>` command. No test project is currently included in the solution; validate changes with a build and targeted manual checks.
+Run the tests:
+
+```powershell
+dotnet test LMS.Tests/LMS.Tests.csproj
+```
+
+`LMS.Tests` covers the security rules: which paths the API proxy may forward to, the upload type and size policy, and paging limits.
 
 ## Data model overview
 

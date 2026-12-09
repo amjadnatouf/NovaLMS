@@ -155,7 +155,8 @@ public class SubmissionService : ISubmissionService
     public async Task UpdateSubmissionAsync(int id, string userId, UpdateSubmissionDto dto)
     {
         ArgumentNullException.ThrowIfNull(dto);
-        var submission = await GetStudentAccessedSubmission(id, userId);
+        var submission = await GetOwnSubmissionAsync(id, userId);
+        await EnsureCanMoveSubmissionAsync(submission, dto.ActivityId, userId);
 
         await InternallyUpdateSubmissionAsync(submission, dto.Body, dto.ActivityId, dto.File, dto.FileDescription, dto.RemoveFile);
     }
@@ -164,7 +165,8 @@ public class SubmissionService : ISubmissionService
     {
         ArgumentNullException.ThrowIfNull(dto);
 
-        var submission = await GetStudentAccessedSubmission(id, userId);
+        var submission = await GetOwnSubmissionAsync(id, userId);
+        await EnsureCanMoveSubmissionAsync(submission, dto.ActivityId, userId);
 
         await InternallyUpdateSubmissionAsync(submission,
                                               dto.Body ?? submission.Body ?? string.Empty,
@@ -201,7 +203,7 @@ public class SubmissionService : ISubmissionService
     }
     public async Task DeleteSubmissionAsync(int id, string userId)
     {
-        var submission = await GetStudentAccessedSubmission(id, userId);
+        var submission = await GetOwnSubmissionAsync(id, userId, allowAdmin: true);
 
         await documentManager.RemoveFromSubmissionAsync(submission);
 
@@ -224,6 +226,40 @@ public class SubmissionService : ISubmissionService
             ?? throw new NotFoundException($"Submission with id {id} does not exist.");
         await lmsAccessService.EnsureCanAccessSubmissionAsync(userId, submission);
         return submission;
+    }
+
+    /// <summary>
+    /// Loads a submission that only its own student may change. Teachers can read and comment on
+    /// submissions, but not edit or delete a student's work; admins may delete when <paramref name="allowAdmin"/> is set.
+    /// </summary>
+    private async Task<Submission> GetOwnSubmissionAsync(int id, string userId, bool allowAdmin = false)
+    {
+        var submission = await GetStudentAccessedSubmission(id, userId);
+
+        if (submission.StudentId == userId)
+            return submission;
+
+        if (allowAdmin && (await userAccessContextFactory.CreateAsync(userId)).IsAdmin)
+            return submission;
+
+        throw new ForbiddenException("Only the student who made this submission can change it.");
+    }
+
+    /// <summary>
+    /// A submission may only be moved to another activity the student can access and has not already submitted to.
+    /// </summary>
+    private async Task EnsureCanMoveSubmissionAsync(Submission submission, int? newActivityId, string userId)
+    {
+        if (newActivityId is null || newActivityId == submission.ActivityId)
+            return;
+
+        var activity = await unitOfWork.Activities.GetActivityWithRelationsAsync(newActivityId.Value)
+            ?? throw new NotFoundException($"Activity with id {newActivityId} was not found.");
+
+        await lmsAccessService.EnsureCanAccessActivityAsync(userId, activity);
+
+        if (await unitOfWork.Submissions.GetByActivityAndStudentAsync(newActivityId.Value, submission.StudentId, trackChanges: false) is not null)
+            throw new BadRequestException("There is already a submission for that activity.");
     }
 
     public async Task DeleteCommentAsync(int commentId, string userId)
